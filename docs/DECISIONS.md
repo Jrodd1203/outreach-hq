@@ -197,7 +197,7 @@ Ordered by urgency.
 | Q-05 | May leads see team totals? A leaderboard? Who contacted a given address? | Drives lead-facing API scoping | Phase 4 |
 | Q-06 | Should targets count messages or new contacts? Do chairs still want a follow-up target? | Changes one definition and possibly one column | Phase 4 |
 | Q-07 | Do chairs do outreach themselves and carry targets? | Whether the default target applies to chairs | Phase 4 |
-| Q-10 | When does the repository move to an organization-owned GitHub account, and who is the MIT copyright holder? | The brief requires organization ownership; the remote is currently a personal account | LICENSE, launch |
+| Q-10 | When does the repository move to an organization-owned GitHub account, and who is the MIT copyright holder? | The brief requires organization ownership; the remote is currently a personal account. The Go module path follows the repository URL, so a transfer also means a find-and-replace of the module path | LICENSE, launch |
 | Q-12 | Who owns the hosting account, billing, and domain? | Must outlive current leadership | Phase 6 |
 | Q-15 | Where do database backups go, and who can read them? | Backups contain contact PII | Phase 6 |
 | Q-09 | How long is data kept after a campaign? Who handles a sponsor's request to delete their details? | Retention and deletion tooling | V0.2 |

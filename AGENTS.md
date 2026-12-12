@@ -11,8 +11,9 @@ worker), PostgreSQL, and a React SPA embedded in the binary.
 
 ## Current state
 
-Planning is complete. **No application code exists yet.** Check the status table in
-`docs/IMPLEMENTATION_PLAN.md` §2 to see which phase is active, and work only within it.
+Phase 1 (foundation) is in progress. Check the status table in
+`docs/IMPLEMENTATION_PLAN.md` §2 to see which phase is active and what is already done,
+and work only within it.
 
 ## Read before changing anything
 
@@ -86,19 +87,25 @@ Planning is complete. **No application code exists yet.** Check the status table
 
 ## Commands
 
-These `make` targets are the contract Phase 1 must implement. Until then they do not
-exist. When they change, update this section in the same commit.
+Available now. When targets change, update this section in the same commit.
 
 | Command | Does |
 | --- | --- |
-| `make dev` | Start PostgreSQL and the app locally with live reload |
+| `make build` | Compile the binary into `bin/` |
+| `make run` | Run the server in development mode on port 8080 |
+| `make test` | Run all Go tests with the race detector |
+| `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
+| `make check` | Everything CI runs: lint, test, build |
+
+Still to be implemented during Phase 1 and Phase 2:
+
+| Command | Will do |
+| --- | --- |
+| `make dev` | Start PostgreSQL and the app locally |
 | `make demo` | Start locally with the synthetic dataset loaded and dev login enabled |
-| `make test` | Run all Go tests, including integration tests against local PostgreSQL |
-| `make lint` | Run Go and frontend linters |
 | `make generate` | Regenerate sqlc and OpenAPI code |
 | `make migrate` | Apply database migrations |
 | `make seed` | Load synthetic data (refuses in production) |
-| `make check` | Everything CI runs: generate drift check, lint, test, build |
 
 ## Testing requirements
 
