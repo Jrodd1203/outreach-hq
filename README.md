@@ -4,7 +4,8 @@ An open-source outreach tracker for student organizations. It reads metadata fro
 emails that outreach leads CC to a tracking mailbox and turns it into per-lead and team
 analytics, weekly targets, and observed response data.
 
-**Status: planning.** The architecture is documented; no application code exists yet.
+**Status: early development.** The architecture is documented and the server skeleton
+runs; no user-facing features exist yet.
 
 ## Documentation
 
@@ -20,3 +21,15 @@ analytics, weekly targets, and observed response data.
 
 Start with the open questions in [docs/DECISIONS.md](docs/DECISIONS.md) and Phase 0 in
 [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+
+## Local development
+
+Requires Go 1.27 or newer and Docker.
+
+```sh
+cp .env.example .env
+make dev      # starts PostgreSQL in Docker, then the server on http://localhost:8080
+make test     # runs all tests, including database integration tests
+```
+
+`make help` lists every target. The local database listens on host port 54320.

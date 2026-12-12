@@ -91,17 +91,20 @@ Available now. When targets change, update this section in the same commit.
 
 | Command | Does |
 | --- | --- |
-| `make build` | Compile the binary into `bin/` |
-| `make run` | Run the server in development mode on port 8080 |
-| `make test` | Run all Go tests with the race detector |
+| `make dev` | Start the local PostgreSQL and run the server with settings from `.env` |
+| `make db-up` / `make db-down` | Start or stop the local PostgreSQL (host port 54320; data is kept) |
+| `make test` | Start PostgreSQL and run all Go tests, including integration tests |
+| `make test-unit` | Run Go tests without a database; integration tests are skipped |
 | `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
+| `make build` | Compile the binary into `bin/` |
 | `make check` | Everything CI runs: lint, test, build |
+
+First-time setup: `cp .env.example .env`. Docker must be running for `dev`, `test`, and `check`.
 
 Still to be implemented during Phase 1 and Phase 2:
 
 | Command | Will do |
 | --- | --- |
-| `make dev` | Start PostgreSQL and the app locally |
 | `make demo` | Start locally with the synthetic dataset loaded and dev login enabled |
 | `make generate` | Regenerate sqlc and OpenAPI code |
 | `make migrate` | Apply database migrations |
@@ -110,7 +113,8 @@ Still to be implemented during Phase 1 and Phase 2:
 ## Testing requirements
 
 - Run `make check` before declaring work finished. Report failures as failures.
-- Integration tests use a real PostgreSQL. Do not mock the database.
+- Integration tests use a real PostgreSQL. Do not mock the database. Get the URL with
+  `dbtest.URL(t)`, which skips the test when `TEST_DATABASE_URL` is unset.
 - Every classification rule has table tests. Every classification or analytics bug fix
   adds a fixture case that fails without the fix.
 - Every metric in `docs/PROJECT_SPEC.md` §7 has a test with a hand-computed expected value.

@@ -22,13 +22,19 @@ const (
 	shutdownTimeout   = 15 * time.Second
 )
 
+// Pinger reports whether a dependency is reachable. *pgxpool.Pool satisfies it.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
 // NewRouter builds the application's HTTP handler.
-func NewRouter(logger *slog.Logger) http.Handler {
+func NewRouter(logger *slog.Logger, database Pinger) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestLogger(logger))
 	r.Use(recoverer(logger))
 
 	r.Get("/healthz", handleHealthz)
+	r.Get("/readyz", handleReadyz(logger, database))
 
 	return r
 }

@@ -24,6 +24,9 @@ const (
 type Config struct {
 	Env      Env
 	HTTPAddr string
+	// DatabaseURL is a PostgreSQL connection string. It contains a password:
+	// never log it or include it in an error message.
+	DatabaseURL string
 }
 
 // Load reads configuration through getenv, which has the signature of os.Getenv.
@@ -41,10 +44,17 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, err)
 	}
 
+	// Only presence is checked here. The value is parsed when the pool is
+	// opened, by code that knows how to report problems without the password.
+	databaseURL := getenv("DATABASE_URL")
+	if databaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
-	return Config{Env: env, HTTPAddr: addr}, nil
+	return Config{Env: env, HTTPAddr: addr, DatabaseURL: databaseURL}, nil
 }
 
 // parseEnv defaults to production so that a deployment missing APP_ENV never

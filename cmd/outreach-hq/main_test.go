@@ -3,12 +3,19 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
 )
 
 func noEnv(string) string { return "" }
+
+func envFrom(pairs map[string]string) func(string) string {
+	return func(k string) string { return pairs[k] }
+}
 
 func TestRunExitCodes(t *testing.T) {
 	tests := []struct {
@@ -35,45 +42,78 @@ func TestRunExitCodes(t *testing.T) {
 }
 
 func TestServeFailsOnInvalidConfig(t *testing.T) {
-	getenv := func(k string) string {
-		if k == "PORT" {
-			return "not-a-port"
-		}
-		return ""
-	}
+	getenv := envFrom(map[string]string{"PORT": "not-a-port"})
+
 	var stderr bytes.Buffer
 	if got := run(context.Background(), []string{"serve"}, getenv, &stderr); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
 	}
-	if !strings.Contains(stderr.String(), "PORT") {
-		t.Errorf("stderr = %q, want it to name the bad variable", stderr.String())
+	for _, want := range []string{"PORT", "DATABASE_URL is required"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr = %q, want it to mention %q", stderr.String(), want)
+		}
+	}
+}
+
+func TestServeFailsWhenDatabaseIsUnreachable(t *testing.T) {
+	// freePort returns a port nothing listens on, so the connection is refused.
+	databaseURL := fmt.Sprintf(
+		"postgres://app:hunter2secret@127.0.0.1:%s/db?sslmode=disable&connect_timeout=2", freePort(t))
+	getenv := envFrom(map[string]string{
+		"APP_ENV":      "test",
+		"PORT":         freePort(t),
+		"DATABASE_URL": databaseURL,
+	})
+
+	var stderr bytes.Buffer
+	if got := run(context.Background(), []string{"serve"}, getenv, &stderr); got != 1 {
+		t.Errorf("exit code = %d, want 1", got)
+	}
+	if !strings.Contains(stderr.String(), "connect to database") {
+		t.Errorf("stderr = %q, want it to report the database connection", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "hunter2secret") {
+		t.Errorf("stderr leaked the database password: %q", stderr.String())
 	}
 }
 
 func TestServeStopsWhenContextIsCancelled(t *testing.T) {
-	// A context that is already cancelled makes serve start, then shut down
-	// cleanly at once.
+	databaseURL := dbtest.URL(t)
+
+	// Cancel once the server is up: serve starts, then shuts down cleanly.
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	stderr := &notifyingBuffer{signal: "http server listening", notify: cancel}
 
-	port := freePort(t)
-	getenv := func(k string) string {
-		switch k {
-		case "APP_ENV":
-			return "test"
-		case "PORT":
-			return port
-		}
-		return ""
-	}
+	getenv := envFrom(map[string]string{
+		"APP_ENV":      "test",
+		"PORT":         freePort(t),
+		"DATABASE_URL": databaseURL,
+	})
 
-	var stderr bytes.Buffer
-	if got := run(ctx, []string{"serve"}, getenv, &stderr); got != 0 {
+	if got := run(ctx, []string{"serve"}, getenv, stderr); got != 0 {
 		t.Errorf("exit code = %d, want 0; stderr: %s", got, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "http server listening") {
 		t.Errorf("stderr = %q, want a startup log line", stderr.String())
 	}
+}
+
+// notifyingBuffer collects output and calls notify the first time signal
+// appears in it. It lets a test react to a log line without sleeping.
+type notifyingBuffer struct {
+	bytes.Buffer
+	signal string
+	notify func()
+	done   bool
+}
+
+func (b *notifyingBuffer) Write(p []byte) (int, error) {
+	n, err := b.Buffer.Write(p)
+	if !b.done && strings.Contains(b.Buffer.String(), b.signal) {
+		b.done = true
+		b.notify()
+	}
+	return n, err
 }
 
 // freePort asks the OS for an unused TCP port. Configuration rejects port 0,

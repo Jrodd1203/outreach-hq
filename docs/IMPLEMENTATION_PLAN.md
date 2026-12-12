@@ -35,7 +35,7 @@ still useful for the final weeks and for the post-event handoff.
 | Phase | Title | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | Graph feasibility and blocking decisions | Not started | |
-| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz`, Makefile |
+| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool. `/readyz` checks reachability only until migrations exist |
 | 2 | Ingestion pipeline on the fake provider | Not started | |
 | 3 | Microsoft Graph provider | Blocked on Phase 0 | |
 | 4 | Targets, analytics, corrections | Not started | |

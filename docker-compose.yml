@@ -1,0 +1,26 @@
+# Local development services. Not used in production.
+#
+# The credentials below are for the local database only and are safe to commit.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: outreach
+      POSTGRES_PASSWORD: outreach
+      POSTGRES_DB: outreach
+    ports:
+      # Bound to loopback so the database is not reachable from the network.
+      # The host port is 54320, not 5432, so it does not collide with another
+      # PostgreSQL already running on the machine. Override with DB_PORT.
+      - "127.0.0.1:${DB_PORT:-54320}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U outreach -d outreach"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

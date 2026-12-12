@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -20,9 +21,14 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+// fakeDB is a Pinger whose answer the test controls. The zero value is healthy.
+type fakeDB struct{ err error }
+
+func (f fakeDB) Ping(context.Context) error { return f.err }
+
 func TestHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewRouter(discardLogger()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	NewRouter(discardLogger(), fakeDB{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -41,8 +47,60 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
+func TestReadyz(t *testing.T) {
+	tests := []struct {
+		name       string
+		db         fakeDB
+		wantCode   int
+		wantStatus string
+	}{
+		{"database reachable", fakeDB{}, http.StatusOK, "ready"},
+		{"database unreachable", fakeDB{err: errors.New("dial tcp: connection refused")}, http.StatusServiceUnavailable, "unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+			rec := httptest.NewRecorder()
+			NewRouter(logger, tt.db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			var body struct {
+				Status string `json:"status"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("body is not JSON: %v", err)
+			}
+			if body.Status != tt.wantStatus {
+				t.Errorf("status field = %q, want %q", body.Status, tt.wantStatus)
+			}
+			if tt.db.err != nil {
+				// The reason is for operators, not for whoever calls the probe.
+				if strings.Contains(rec.Body.String(), "connection refused") {
+					t.Errorf("response body exposed the failure reason: %s", rec.Body.String())
+				}
+				if !strings.Contains(logs.String(), "readiness check failed") {
+					t.Errorf("failure was not logged: %s", logs.String())
+				}
+			}
+		})
+	}
+}
+
+func TestHealthzIgnoresDatabaseOutage(t *testing.T) {
+	rec := httptest.NewRecorder()
+	router := NewRouter(discardLogger(), fakeDB{err: errors.New("down")})
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d: liveness must not depend on the database", rec.Code, http.StatusOK)
+	}
+}
+
 func TestRouterRejectsUnknownRoutesAndMethods(t *testing.T) {
-	router := NewRouter(discardLogger())
+	router := NewRouter(discardLogger(), fakeDB{})
 	tests := []struct {
 		method, path string
 		want         int
@@ -64,7 +122,7 @@ func TestRequestLoggerOmitsQueryString(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz?token=s3cret&q=person@example.com", nil)
-	NewRouter(logger).ServeHTTP(httptest.NewRecorder(), req)
+	NewRouter(logger, fakeDB{}).ServeHTTP(httptest.NewRecorder(), req)
 
 	out := buf.String()
 	if !strings.Contains(out, `"path":"/healthz"`) || !strings.Contains(out, `"status":200`) {
@@ -109,7 +167,7 @@ func TestServeShutsDownGracefully(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, NewRouter(discardLogger()), discardLogger()) }()
+	go func() { done <- Serve(ctx, ln, NewRouter(discardLogger(), fakeDB{}), discardLogger()) }()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil {

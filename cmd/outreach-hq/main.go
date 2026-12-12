@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/Jrodd1203/outreach-hq/internal/config"
+	"github.com/Jrodd1203/outreach-hq/internal/db"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi"
 )
 
@@ -60,6 +61,12 @@ func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer)
 	}
 	logger := newLogger(cfg.Env, logOutput)
 
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
@@ -69,7 +76,7 @@ func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer)
 		slog.String("env", string(cfg.Env)),
 	)
 
-	return httpapi.Serve(ctx, ln, httpapi.NewRouter(logger), logger)
+	return httpapi.Serve(ctx, ln, httpapi.NewRouter(logger, pool), logger)
 }
 
 // newLogger writes JSON everywhere except development, where text is easier to read.

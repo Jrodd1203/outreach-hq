@@ -360,7 +360,7 @@ policy fails CI.
 | --- | --- | --- |
 | Go | Keep | Single static binary, strong typing, small memory footprint on a cheap host |
 | chi | Keep (P-10) | The standard library router now handles methods and path parameters, but chi's route groups with per-group middleware map directly onto the authorization design and it has no dependencies |
-| PostgreSQL | Keep | Version 15 or newer is required (`UNIQUE NULLS NOT DISTINCT`). Pin the major version the host offers when scaffolding |
+| PostgreSQL | Keep | Version 15 or newer is required (`UNIQUE NULLS NOT DISTINCT`). Local development uses PostgreSQL 17 (`docker-compose.yml`); use the same major version in CI and production |
 | pgx + sqlc | Keep | Type-safe queries without an ORM. Optional filters use `sqlc.narg` |
 | Goose | Keep | Plain SQL migrations, embedded in the binary |
 | `slog` | Keep | JSON output in production |
