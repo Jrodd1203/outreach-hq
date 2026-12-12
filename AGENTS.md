@@ -1,0 +1,129 @@
+# AGENTS.md
+
+Instructions for coding agents and new contributors. Keep this file short and current.
+
+## What this is
+
+An open-source outreach tracker for student organizations. It reads metadata from emails
+that outreach leads CC to a tracking mailbox, and reports per-lead and team outreach
+activity, weekly targets, and observed response data. One Go binary (HTTP API plus sync
+worker), PostgreSQL, and a React SPA embedded in the binary.
+
+## Current state
+
+Planning is complete. **No application code exists yet.** Check the status table in
+`docs/IMPLEMENTATION_PLAN.md` §2 to see which phase is active, and work only within it.
+
+## Read before changing anything
+
+| File | Read it when |
+| --- | --- |
+| `docs/IMPLEMENTATION_PLAN.md` | Always. It says what to build next and how it is judged done |
+| `docs/DECISIONS.md` | Always. Approved, proposed, and open decisions |
+| `docs/ARCHITECTURE.md` | Touching structure, sync, classification, auth, or security |
+| `docs/DATABASE.md` | Touching schema or queries |
+| `docs/API.md` and `api/openapi.yaml` | Touching endpoints |
+| `docs/PROJECT_SPEC.md` | Touching metrics, roles, or scope |
+
+## Hard constraints
+
+1. **Stay in scope.** Build only what the active phase lists. Do not create V0.2 tables,
+   endpoints, or screens early. Do not scaffold directories for later phases.
+2. **No new infrastructure.** No Redis, queues, message brokers, caches, microservices,
+   or additional services.
+3. **No new dependencies without a decision.** Adding a library means adding an entry to
+   `docs/DECISIONS.md` explaining why the standard library or existing code is not enough.
+4. **No AI or LLM classification.** Classification is deterministic rules only.
+5. **The application never sends email.**
+6. **Never store or log message bodies, body previews, attachments, or raw headers.**
+7. **Never log** email addresses, subjects, tokens, cookies, or secrets. Log internal IDs,
+   counts, and error classes.
+8. **Never commit** secrets, tokens, `.env` files, or real correspondence. Fixtures are
+   synthetic and use reserved domains (`example.com`, `example.org`, `*.example`).
+9. **Never hardcode** organization names, campaign names, people, addresses, dates, or
+   targets in code. They are data.
+10. **Authorization is server-side.** Every campaign route sits under
+    `/api/v1/campaigns/{campaign_id}`, every campaign query filters by `campaign_id`, and
+    every new operation declares its policy in the authorization matrix test.
+11. **Response metrics are always labelled observed or reported.** Never add a field or
+    label called plain "response rate".
+12. **No frontend visual design decisions** until design input has been supplied
+    (Phase 5). Do not start the frontend before then.
+13. **Phase 3 (Microsoft Graph) is blocked** until Phase 0 results are recorded in
+    `docs/GRAPH_FEASIBILITY.md`.
+
+## Decisions
+
+- **Approved** decisions are requirements.
+- **Proposed** decisions are the working design. Follow them. If one looks wrong, stop
+  and raise it with the maintainer; do not silently build something different.
+- **Open** questions that block your phase: ask. If they do not block it, use the
+  proposed default and note the assumption in your change description.
+
+## Architecture rules
+
+- Layout and package responsibilities: `docs/ARCHITECTURE.md` §3.
+- `internal/classify` is pure: no database, no network, no clock. Pass time in.
+- `internal/mail/*` providers never touch the database.
+- Domain packages never import `internal/httpapi`.
+- SQL lives only in `db/queries/` and `db/migrations/`. Use sqlc. Never build SQL strings.
+- Network calls never happen inside a database transaction.
+- Provider cursors and tokens are opaque to everything outside `internal/mail`.
+- Timestamps are UTC `timestamptz`. Reporting periods are resolved in Go from the
+  campaign timezone, in one place (`internal/analytics`). Clients never compute them.
+- `api/openapi.yaml` is the contract. Change the spec first, regenerate, then implement.
+
+## Conventions
+
+- Go: standard formatting, `golangci-lint` clean, errors wrapped with context, `slog` for
+  logging, `context.Context` first parameter on anything that does I/O.
+- SQL: plural snake_case tables, `text` plus `CHECK` for enumerations, lowercase email
+  addresses, composite foreign keys where a row links two organization-scoped parents.
+- Migrations: one concern per file, forward-only in production, never edit a merged migration.
+- TypeScript: strict mode, no `any` in application code, server state through TanStack
+  Query and the generated client only.
+- Commits: small, one concern each, imperative subject line.
+
+## Commands
+
+These `make` targets are the contract Phase 1 must implement. Until then they do not
+exist. When they change, update this section in the same commit.
+
+| Command | Does |
+| --- | --- |
+| `make dev` | Start PostgreSQL and the app locally with live reload |
+| `make demo` | Start locally with the synthetic dataset loaded and dev login enabled |
+| `make test` | Run all Go tests, including integration tests against local PostgreSQL |
+| `make lint` | Run Go and frontend linters |
+| `make generate` | Regenerate sqlc and OpenAPI code |
+| `make migrate` | Apply database migrations |
+| `make seed` | Load synthetic data (refuses in production) |
+| `make check` | Everything CI runs: generate drift check, lint, test, build |
+
+## Testing requirements
+
+- Run `make check` before declaring work finished. Report failures as failures.
+- Integration tests use a real PostgreSQL. Do not mock the database.
+- Every classification rule has table tests. Every classification or analytics bug fix
+  adds a fixture case that fails without the fix.
+- Every metric in `docs/PROJECT_SPEC.md` §7 has a test with a hand-computed expected value.
+- Every new API operation appears in the authorization matrix test.
+- Ingestion must stay idempotent: syncing the same data twice changes nothing.
+- Tests never need network access or real credentials.
+
+## Documentation duties
+
+A change is not finished until the documents agree with the code:
+
+- Schema change: update `docs/DATABASE.md`.
+- Endpoint change: update `api/openapi.yaml` and `docs/API.md`.
+- Metric change: update `docs/PROJECT_SPEC.md` §7.
+- New dependency, changed approach, or resolved question: update `docs/DECISIONS.md`.
+- Phase started or finished: update the status table in `docs/IMPLEMENTATION_PLAN.md`.
+
+## Definition of done
+
+1. The phase's relevant acceptance criteria pass and are checked off.
+2. `make check` passes.
+3. Documentation duties above are done.
+4. No secrets, real data, or hardcoded organization details in the diff.

@@ -1,2 +1,22 @@
 # outreach-hq
-Dedicated tracker for GDG outreach for both leads and chairs.
+
+An open-source outreach tracker for student organizations. It reads metadata from the
+emails that outreach leads CC to a tracking mailbox and turns it into per-lead and team
+analytics, weekly targets, and observed response data.
+
+**Status: planning.** The architecture is documented; no application code exists yet.
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) | Requirements by release, roles, metric definitions, requirements analysis |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, stack evaluation, security and threat model |
+| [docs/DATABASE.md](docs/DATABASE.md) | PostgreSQL schema for V0.1 |
+| [docs/API.md](docs/API.md) | HTTP API surface for V0.1 |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phases, acceptance criteria, Microsoft Graph feasibility test |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Approved decisions, proposed decisions, open questions |
+| [AGENTS.md](AGENTS.md) | Instructions for coding agents and new contributors |
+
+Start with the open questions in [docs/DECISIONS.md](docs/DECISIONS.md) and Phase 0 in
+[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
