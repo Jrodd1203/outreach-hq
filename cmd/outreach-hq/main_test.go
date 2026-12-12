@@ -77,8 +77,65 @@ func TestServeFailsWhenDatabaseIsUnreachable(t *testing.T) {
 	}
 }
 
+func TestMigrateAppliesMigrationsAndCanRunAgain(t *testing.T) {
+	getenv := envFrom(map[string]string{
+		"APP_ENV":      "test",
+		"DATABASE_URL": dbtest.NewDatabase(t),
+	})
+	migrateOnce := func() string {
+		t.Helper()
+		var stderr bytes.Buffer
+		if got := run(context.Background(), []string{"migrate"}, getenv, &stderr); got != 0 {
+			t.Fatalf("exit code = %d, want 0; stderr: %s", got, stderr.String())
+		}
+		if !strings.Contains(stderr.String(), "database migrations complete") {
+			t.Fatalf("stderr = %q, want a completion log line", stderr.String())
+		}
+		return stderr.String()
+	}
+
+	if first := migrateOnce(); strings.Contains(first, `"applied":0`) {
+		t.Errorf("first run applied nothing on an empty database: %s", first)
+	}
+	if second := migrateOnce(); !strings.Contains(second, `"applied":0`) {
+		t.Errorf("second run should apply nothing: %s", second)
+	}
+}
+
+func TestMigrateFailsWhenDatabaseIsUnreachable(t *testing.T) {
+	databaseURL := fmt.Sprintf(
+		"postgres://app:hunter2secret@127.0.0.1:%s/db?sslmode=disable&connect_timeout=2", freePort(t))
+	getenv := envFrom(map[string]string{"APP_ENV": "test", "DATABASE_URL": databaseURL})
+
+	var stderr bytes.Buffer
+	if got := run(context.Background(), []string{"migrate"}, getenv, &stderr); got != 1 {
+		t.Errorf("exit code = %d, want 1", got)
+	}
+	if strings.Contains(stderr.String(), "hunter2secret") {
+		t.Errorf("stderr leaked the database password: %q", stderr.String())
+	}
+}
+
+func TestServeWarnsWhenMigrationsArePending(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stderr := &notifyingBuffer{signal: "http server listening", notify: cancel}
+
+	getenv := envFrom(map[string]string{
+		"APP_ENV":      "test",
+		"PORT":         freePort(t),
+		"DATABASE_URL": dbtest.NewDatabase(t), // empty: nothing applied
+	})
+
+	if got := run(ctx, []string{"serve"}, getenv, stderr); got != 0 {
+		t.Errorf("exit code = %d, want 0; stderr: %s", got, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "migrations are pending") {
+		t.Errorf("stderr = %q, want a pending-migrations warning", stderr.String())
+	}
+}
+
 func TestServeStopsWhenContextIsCancelled(t *testing.T) {
-	databaseURL := dbtest.URL(t)
+	databaseURL := dbtest.NewDatabase(t)
 
 	// Cancel once the server is up: serve starts, then shuts down cleanly.
 	ctx, cancel := context.WithCancel(context.Background())

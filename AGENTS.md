@@ -80,7 +80,8 @@ and work only within it.
   logging, `context.Context` first parameter on anything that does I/O.
 - SQL: plural snake_case tables, `text` plus `CHECK` for enumerations, lowercase email
   addresses, composite foreign keys where a row links two organization-scoped parents.
-- Migrations: one concern per file, forward-only in production, never edit a merged migration.
+- Migrations: one concern per file, numbered `00001_name.sql` upward, forward-only with no
+  `Down` section. Never edit a merged migration; add a new one.
 - TypeScript: strict mode, no `any` in application code, server state through TanStack
   Query and the generated client only.
 - Commits: small, one concern each, imperative subject line.
@@ -91,8 +92,10 @@ Available now. When targets change, update this section in the same commit.
 
 | Command | Does |
 | --- | --- |
-| `make dev` | Start the local PostgreSQL and run the server with settings from `.env` |
+| `make dev` | Start the local PostgreSQL, apply migrations, and run the server with settings from `.env` |
+| `make migrate` | Apply pending migrations to the local database |
 | `make db-up` / `make db-down` | Start or stop the local PostgreSQL (host port 54320; data is kept) |
+| `make db-reset` | Delete the local database and all its data, then start a fresh one |
 | `make test` | Start PostgreSQL and run all Go tests, including integration tests |
 | `make test-unit` | Run Go tests without a database; integration tests are skipped |
 | `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
@@ -107,14 +110,14 @@ Still to be implemented during Phase 1 and Phase 2:
 | --- | --- |
 | `make demo` | Start locally with the synthetic dataset loaded and dev login enabled |
 | `make generate` | Regenerate sqlc and OpenAPI code |
-| `make migrate` | Apply database migrations |
 | `make seed` | Load synthetic data (refuses in production) |
 
 ## Testing requirements
 
 - Run `make check` before declaring work finished. Report failures as failures.
 - Integration tests use a real PostgreSQL. Do not mock the database. Get the URL with
-  `dbtest.URL(t)`, which skips the test when `TEST_DATABASE_URL` is unset.
+  `dbtest.NewDatabase(t)`, which gives each test its own empty database and skips the test
+  when `TEST_DATABASE_URL` is unset.
 - Every classification rule has table tests. Every classification or analytics bug fix
   adds a fixture case that fails without the fix.
 - Every metric in `docs/PROJECT_SPEC.md` §7 has a test with a hand-computed expected value.

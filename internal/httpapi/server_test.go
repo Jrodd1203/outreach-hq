@@ -21,10 +21,10 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-// fakeDB is a Pinger whose answer the test controls. The zero value is healthy.
+// fakeDB is a ReadinessChecker whose answer the test controls. The zero value is ready.
 type fakeDB struct{ err error }
 
-func (f fakeDB) Ping(context.Context) error { return f.err }
+func (f fakeDB) Ready(context.Context) error { return f.err }
 
 func TestHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
@@ -55,7 +55,7 @@ func TestReadyz(t *testing.T) {
 		wantStatus string
 	}{
 		{"database reachable", fakeDB{}, http.StatusOK, "ready"},
-		{"database unreachable", fakeDB{err: errors.New("dial tcp: connection refused")}, http.StatusServiceUnavailable, "unavailable"},
+		{"database not ready", fakeDB{err: errors.New("dial tcp: connection refused")}, http.StatusServiceUnavailable, "unavailable"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

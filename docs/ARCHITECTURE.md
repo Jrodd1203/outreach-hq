@@ -48,7 +48,7 @@ The binary has subcommands:
 | --- | --- |
 | `outreach-hq serve` | Runs the API and the worker in one process. The default, and the cheapest deployment |
 | `outreach-hq serve --mode=api` / `--mode=worker` | Runs one half only, if they ever need to scale or fail independently |
-| `outreach-hq migrate` | Applies Goose migrations (embedded in the binary) |
+| `outreach-hq migrate` | Applies Goose migrations (embedded in the binary). `serve` never migrates: it logs a warning and `/readyz` returns 503 until the schema is current, so a deployment must run `migrate` before or alongside `serve` |
 | `outreach-hq bootstrap` | Creates the organization and prints a one-time admin invitation link |
 | `outreach-hq seed` | Loads the synthetic demo dataset (refuses to run when `APP_ENV=production`) |
 

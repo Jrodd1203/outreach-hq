@@ -24,6 +24,10 @@ does, and must be updated in the same change as any migration.
   through the retention procedures in §8.
 - **Naming:** plural snake_case tables, `_at` for timestamps, `_on` for dates.
 - **Access:** all SQL lives in `db/queries/` and is compiled by sqlc. No string-built SQL.
+- **Migrations:** numbered Goose SQL files in `db/migrations/`, embedded in the binary and
+  applied with `outreach-hq migrate`. They are forward-only and have no `Down` sections: a
+  mistake is fixed by a new migration, and a local database is reset with `make db-reset`.
+  A test fails if a file is misnumbered or contains a `Down` section.
 
 ## 2. Entity overview
 
@@ -61,9 +65,10 @@ audit_logs  (references organization, optionally campaign and actor)
 This is the intended content of the first migrations. Split it into a few migration files
 by group when implementing.
 
-**Not yet executed.** This DDL was reviewed by hand during planning but has not been run
-against a PostgreSQL server. Phase 1 and Phase 2 apply it as real migrations; fix any
-error here in the same change.
+**Partly executed.** Section 3.1 exists as migration `00001_identity_and_tenancy.sql` and
+is covered by integration tests. Sections 3.2 to 3.5 were reviewed by hand during planning
+but have not yet been run against a PostgreSQL server. As each becomes a migration, fix
+any error here in the same change.
 
 ### 3.1 Identity and tenancy
 

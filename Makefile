@@ -29,9 +29,18 @@ db-up: ## Start the local PostgreSQL and wait until it accepts connections
 db-down: ## Stop the local PostgreSQL (data is kept)
 	docker compose down
 
-.PHONY: dev
-dev: db-up ## Start PostgreSQL and run the server with settings from .env
+.PHONY: db-reset
+db-reset: ## Delete the local database and all its data, then start a fresh one
+	docker compose down --volumes
+	$(MAKE) db-up
+
+.PHONY: migrate
+migrate: db-up ## Apply pending database migrations to the local database
 	@test -f .env || { echo "No .env file. Run: cp .env.example .env"; exit 1; }
+	go run ./cmd/outreach-hq migrate
+
+.PHONY: dev
+dev: migrate ## Start PostgreSQL, apply migrations, and run the server with settings from .env
 	go run ./cmd/outreach-hq serve
 
 .PHONY: test

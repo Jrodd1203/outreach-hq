@@ -15,15 +15,15 @@ func handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	writeStatus(w, http.StatusOK, "ok")
 }
 
-// handleReadyz reports whether the process can serve requests, which today
-// means the database answers. The response body never carries the failure
-// reason; that goes to the log.
-func handleReadyz(logger *slog.Logger, database Pinger) http.HandlerFunc {
+// handleReadyz reports whether the process can serve requests: the database
+// answers and its schema is current. The response body never carries the
+// failure reason; that goes to the log.
+func handleReadyz(logger *slog.Logger, database ReadinessChecker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readyzTimeout)
 		defer cancel()
 
-		if err := database.Ping(ctx); err != nil {
+		if err := database.Ready(ctx); err != nil {
 			logger.LogAttrs(r.Context(), slog.LevelWarn, "readiness check failed",
 				slog.String("dependency", "database"),
 				slog.String("error", err.Error()),

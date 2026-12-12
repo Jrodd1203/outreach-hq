@@ -22,6 +22,7 @@ const usage = `Usage: outreach-hq <command>
 
 Commands:
   serve    Run the HTTP server
+  migrate  Apply pending database migrations
 `
 
 func main() {
@@ -38,13 +39,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return 2
 	}
 
+	var command func(context.Context, func(string) string, io.Writer) error
 	switch args[0] {
 	case "serve":
-		if err := serve(ctx, getenv, stderr); err != nil {
-			fmt.Fprintf(stderr, "outreach-hq: %v\n", err)
-			return 1
-		}
-		return 0
+		command = serve
+	case "migrate":
+		command = migrate
 	case "help", "-h", "--help":
 		fmt.Fprint(stderr, usage)
 		return 0
@@ -52,6 +52,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		fmt.Fprintf(stderr, "outreach-hq: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+
+	if err := command(ctx, getenv, stderr); err != nil {
+		fmt.Fprintf(stderr, "outreach-hq: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer) error {
@@ -67,6 +73,18 @@ func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer)
 	}
 	defer pool.Close()
 
+	migrator, err := db.NewMigrator(pool)
+	if err != nil {
+		return err
+	}
+	// Serving does not migrate. A schema that is behind keeps /readyz failing,
+	// and this warning tells the operator why.
+	if pending, err := migrator.Pending(ctx); err != nil {
+		return err
+	} else if pending {
+		logger.Warn(db.ErrMigrationsPending.Error())
+	}
+
 	ln, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTPAddr, err)
@@ -76,7 +94,33 @@ func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer)
 		slog.String("env", string(cfg.Env)),
 	)
 
-	return httpapi.Serve(ctx, ln, httpapi.NewRouter(logger, pool), logger)
+	router := httpapi.NewRouter(logger, db.Readiness{Pool: pool, Migrator: migrator})
+	return httpapi.Serve(ctx, ln, router, logger)
+}
+
+func migrate(ctx context.Context, getenv func(string) string, logOutput io.Writer) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	logger := newLogger(cfg.Env, logOutput)
+
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	migrator, err := db.NewMigrator(pool)
+	if err != nil {
+		return err
+	}
+	applied, err := migrator.Up(ctx)
+	if err != nil {
+		return err
+	}
+	logger.Info("database migrations complete", slog.Int("applied", applied))
+	return nil
 }
 
 // newLogger writes JSON everywhere except development, where text is easier to read.

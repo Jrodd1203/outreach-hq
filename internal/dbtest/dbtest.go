@@ -1,9 +1,18 @@
 // Package dbtest supports integration tests that need a real PostgreSQL.
+//
+// It must not import internal/db, so that package's own tests can use it.
 package dbtest
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/url"
 	"os"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // EnvVar names the environment variable holding the test database URL.
@@ -16,9 +25,64 @@ const EnvVar = "TEST_DATABASE_URL"
 // A URL that is set but unreachable is not skipped: the test fails.
 func URL(t testing.TB) string {
 	t.Helper()
-	url := os.Getenv(EnvVar)
-	if url == "" {
+	u := os.Getenv(EnvVar)
+	if u == "" {
 		t.Skipf("%s is not set; skipping database integration test", EnvVar)
 	}
-	return url
+	return u
+}
+
+// NewDatabase creates an empty database on the test server and returns its
+// URL. The database is dropped when the test finishes. Each test gets its own,
+// so tests can run in parallel and never see each other's data.
+//
+// The database has no schema. Apply migrations if the test needs tables.
+func NewDatabase(t testing.TB) string {
+	t.Helper()
+	adminURL := URL(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	admin, err := pgx.Connect(ctx, adminURL)
+	if err != nil {
+		t.Fatalf("connect to test server: %v", err)
+	}
+	defer admin.Close(context.Background())
+
+	name := "t_" + randomHex(t, 8)
+	// name is generated above from hex digits, so it is safe to interpolate.
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatalf("create test database: %v", err)
+	}
+
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		conn, err := pgx.Connect(ctx, adminURL)
+		if err != nil {
+			t.Errorf("connect to drop test database %s: %v", name, err)
+			return
+		}
+		defer conn.Close(context.Background())
+		if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop test database %s: %v", name, err)
+		}
+	})
+
+	parsed, err := url.Parse(adminURL)
+	if err != nil {
+		t.Fatalf("%s must be a URL (postgres://...): %v", EnvVar, err)
+	}
+	parsed.Path = "/" + name
+	return parsed.String()
+}
+
+func randomHex(t testing.TB, n int) string {
+	t.Helper()
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatalf("generate random name: %v", err)
+	}
+	return hex.EncodeToString(b)
 }
