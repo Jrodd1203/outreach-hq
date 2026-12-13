@@ -89,3 +89,14 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 	)
 	return i, err
 }
+
+const recordUserLogin = `-- name: RecordUserLogin :exec
+UPDATE users
+SET last_login_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) RecordUserLogin(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, recordUserLogin, id)
+	return err
+}

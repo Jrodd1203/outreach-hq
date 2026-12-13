@@ -1,6 +1,4 @@
 // Package dbtest supports integration tests that need a real PostgreSQL.
-//
-// It must not import internal/db, so that package's own tests can use it.
 package dbtest
 
 import (
@@ -13,6 +11,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Jrodd1203/outreach-hq/internal/db"
 )
 
 // EnvVar names the environment variable holding the test database URL.
@@ -85,4 +86,28 @@ func randomHex(t testing.TB, n int) string {
 		t.Fatalf("generate random name: %v", err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// NewPool returns a connection pool on a fresh database with every migration
+// applied. This is what most integration tests want. The pool is closed and
+// the database dropped when the test finishes.
+func NewPool(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	pool, err := db.Open(ctx, NewDatabase(t))
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	migrator, err := db.NewMigrator(pool)
+	if err != nil {
+		t.Fatalf("load migrations: %v", err)
+	}
+	if _, err := migrator.Up(ctx); err != nil {
+		t.Fatalf("migrate test database: %v", err)
+	}
+	return pool
 }

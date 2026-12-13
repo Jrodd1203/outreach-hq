@@ -123,8 +123,8 @@ Still to be implemented during Phase 1 and Phase 2:
 
 - Run `make check` before declaring work finished. Report failures as failures.
 - Integration tests use a real PostgreSQL. Do not mock the database. Get the URL with
-  `dbtest.NewDatabase(t)`, which gives each test its own empty database and skips the test
-  when `TEST_DATABASE_URL` is unset.
+  `dbtest.NewPool(t)`, which gives each test its own freshly migrated database and skips
+  the test when `TEST_DATABASE_URL` is unset.
 - Every classification rule has table tests. Every classification or analytics bug fix
   adds a fixture case that fails without the fix.
 - Every metric in `docs/PROJECT_SPEC.md` §7 has a test with a hand-computed expected value.

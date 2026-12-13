@@ -1,4 +1,4 @@
-package db
+package db_test
 
 import (
 	"context"
@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Jrodd1203/outreach-hq/internal/db"
 	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
 )
 
 func TestOpenConnects(t *testing.T) {
-	pool, err := Open(context.Background(), dbtest.URL(t))
+	pool, err := db.Open(context.Background(), dbtest.URL(t))
 	if err != nil {
-		t.Fatalf("Open() error = %v", err)
+		t.Fatalf("db.Open() error = %v", err)
 	}
 	defer pool.Close()
 
@@ -27,9 +28,9 @@ func TestOpenConnects(t *testing.T) {
 }
 
 func TestOpenRejectsMalformedURLWithoutLeakingPassword(t *testing.T) {
-	_, err := Open(context.Background(), "postgres://app:hunter2secret@localhost:notaport/db")
+	_, err := db.Open(context.Background(), "postgres://app:hunter2secret@localhost:notaport/db")
 	if err == nil {
-		t.Fatal("Open() error = nil, want a parse error")
+		t.Fatal("db.Open() error = nil, want a parse error")
 	}
 	if !strings.Contains(err.Error(), "parse DATABASE_URL") {
 		t.Errorf("error = %q, want it to say the URL could not be parsed", err)
@@ -49,9 +50,9 @@ func TestOpenFailsWhenUnreachableWithoutLeakingPassword(t *testing.T) {
 	ln.Close()
 
 	url := fmt.Sprintf("postgres://app:hunter2secret@%s/db?sslmode=disable&connect_timeout=2", addr)
-	_, err = Open(context.Background(), url)
+	_, err = db.Open(context.Background(), url)
 	if err == nil {
-		t.Fatal("Open() error = nil, want a connection error")
+		t.Fatal("db.Open() error = nil, want a connection error")
 	}
 	if !strings.Contains(err.Error(), "connect to database") {
 		t.Errorf("error = %q, want it to say the connection failed", err)

@@ -11,3 +11,8 @@ WHERE id = $1;
 -- name: GetUserByIdentity :one
 SELECT * FROM users
 WHERE oidc_issuer = $1 AND oidc_subject = $2;
+
+-- name: RecordUserLogin :exec
+UPDATE users
+SET last_login_at = now()
+WHERE id = $1;

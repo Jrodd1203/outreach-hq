@@ -1,4 +1,4 @@
-package db
+package db_test
 
 import (
 	"context"
@@ -12,15 +12,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Jrodd1203/outreach-hq/db/migrations"
+	"github.com/Jrodd1203/outreach-hq/internal/db"
 	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
 )
 
 // openEmpty returns a pool on a fresh database with no schema.
 func openEmpty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool, err := Open(context.Background(), dbtest.NewDatabase(t))
+	pool, err := db.Open(context.Background(), dbtest.NewDatabase(t))
 	if err != nil {
-		t.Fatalf("Open() error = %v", err)
+		t.Fatalf("db.Open() error = %v", err)
 	}
 	t.Cleanup(pool.Close)
 	return pool
@@ -30,9 +31,9 @@ func openEmpty(t *testing.T) *pgxpool.Pool {
 func openMigrated(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := openEmpty(t)
-	m, err := NewMigrator(pool)
+	m, err := db.NewMigrator(pool)
 	if err != nil {
-		t.Fatalf("NewMigrator() error = %v", err)
+		t.Fatalf("db.NewMigrator() error = %v", err)
 	}
 	if _, err := m.Up(context.Background()); err != nil {
 		t.Fatalf("Up() error = %v", err)
@@ -45,9 +46,9 @@ func TestMigrateAppliesOnceAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	pool := openEmpty(t)
 
-	m, err := NewMigrator(pool)
+	m, err := db.NewMigrator(pool)
 	if err != nil {
-		t.Fatalf("NewMigrator() error = %v", err)
+		t.Fatalf("db.NewMigrator() error = %v", err)
 	}
 
 	if pending, err := m.Pending(ctx); err != nil || !pending {
@@ -80,14 +81,14 @@ func TestReadinessFollowsMigrationState(t *testing.T) {
 	ctx := context.Background()
 	pool := openEmpty(t)
 
-	m, err := NewMigrator(pool)
+	m, err := db.NewMigrator(pool)
 	if err != nil {
-		t.Fatalf("NewMigrator() error = %v", err)
+		t.Fatalf("db.NewMigrator() error = %v", err)
 	}
-	ready := Readiness{Pool: pool, Migrator: m}
+	ready := db.Readiness{Pool: pool, Migrator: m}
 
-	if err := ready.Ready(ctx); !errors.Is(err, ErrMigrationsPending) {
-		t.Fatalf("Ready() before migrating = %v, want ErrMigrationsPending", err)
+	if err := ready.Ready(ctx); !errors.Is(err, db.ErrMigrationsPending) {
+		t.Fatalf("Ready() before migrating = %v, want db.ErrMigrationsPending", err)
 	}
 	if _, err := m.Up(ctx); err != nil {
 		t.Fatalf("Up() error = %v", err)

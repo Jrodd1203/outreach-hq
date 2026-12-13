@@ -329,6 +329,8 @@ to admins, with its own client credentials and scopes.
 - Opaque 256-bit random token in a cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`.
 - Only the SHA-256 of the token is stored (`sessions.token_hash`).
 - Idle timeout 7 days, absolute lifetime 30 days. Deactivating a user deletes their sessions.
+  The last-seen time is written at most once every five minutes per session.
+- Unknown, expired, and idle tokens are indistinguishable to the caller.
 - CSRF: the SPA is same-origin (P-06), cookies are `SameSite=Lax`, and state-changing
   requests pass through `http.CrossOriginProtection`, which rejects cross-origin browser
   requests using `Sec-Fetch-Site` and `Origin`. No CSRF token plumbing and no CORS headers.
