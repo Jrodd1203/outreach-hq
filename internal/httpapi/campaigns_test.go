@@ -208,3 +208,85 @@ func TestGetCampaignReportsTheCallersAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateCampaignEndpoint(t *testing.T) {
+	t.Parallel()
+	o := newOrg(t)
+	path := "/api/v1/campaigns/" + o.campaignA.String()
+
+	const settings = `{
+		"name": "Campaign A, Renamed",
+		"timezone": "America/Chicago",
+		"starts_on": "2026-10-01",
+		"event_starts_on": "2027-03-06",
+		"event_ends_on": "2027-03-07"
+	}`
+
+	rec := o.do(t, http.MethodPut, path, settings, nil, o.chairA)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	updated := decode[apigen.Campaign](t, rec)
+	if updated.Id != o.campaignA || updated.Name != "Campaign A, Renamed" || updated.Timezone != "America/Chicago" ||
+		updated.Access != apigen.CampaignAccessChair {
+		t.Errorf("updated = %+v, want the same campaign with new settings, seen as a chair", updated)
+	}
+	// ends_on was left out, so it is cleared: PUT replaces everything.
+	for _, want := range []string{`"starts_on":"2026-10-01"`, `"ends_on":null`, `"event_starts_on":"2027-03-06"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("body = %s, want it to contain %s", rec.Body.String(), want)
+		}
+	}
+
+	t.Run("everyone on the campaign sees the new settings", func(t *testing.T) {
+		got := decode[apigen.Campaign](t, o.do(t, http.MethodGet, path, "", nil, o.leadA))
+		if got.Name != "Campaign A, Renamed" || got.Timezone != "America/Chicago" {
+			t.Errorf("campaign = %+v, want the new settings", got)
+		}
+	})
+
+	t.Run("an admin can update it too", func(t *testing.T) {
+		rec := o.do(t, http.MethodPut, path, `{"name":"Campaign A","timezone":"UTC","starts_on":"2026-09-01"}`, nil, o.admin)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
+		}
+	})
+
+	t.Run("a lead cannot, whatever they send", func(t *testing.T) {
+		for _, body := range []string{settings, `not json`} {
+			if rec := o.do(t, http.MethodPut, path, body, nil, o.leadA); rec.Code != http.StatusForbidden {
+				t.Errorf("status = %d, want %d", rec.Code, http.StatusForbidden)
+			}
+		}
+	})
+
+	t.Run("a chair cannot update a campaign they are not in", func(t *testing.T) {
+		rec := o.do(t, http.MethodPut, "/api/v1/campaigns/"+o.campaignB.String(), settings, nil, o.chairA)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
+	})
+
+	rejections := []struct {
+		name, body string
+		want       int
+		wantField  string
+	}{
+		{"a name another campaign has", `{"name":"Campaign B","timezone":"UTC","starts_on":"2026-09-01"}`, http.StatusUnprocessableEntity, "name"},
+		{"an invalid time zone", `{"name":"Campaign A","timezone":"Eastern","starts_on":"2026-09-01"}`, http.StatusUnprocessableEntity, "timezone"},
+		{"an end before the start", `{"name":"Campaign A","timezone":"UTC","starts_on":"2026-09-01","ends_on":"2026-08-01"}`, http.StatusUnprocessableEntity, "ends_on"},
+		{"a date that is not a date", `{"name":"Campaign A","timezone":"UTC","starts_on":"soon"}`, http.StatusBadRequest, ""},
+	}
+	for _, tt := range rejections {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := o.do(t, http.MethodPut, path, tt.body, nil, o.chairA)
+			if rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d; body: %s", rec.Code, tt.want, rec.Body.String())
+			}
+			problem := decodeProblem(t, rec)
+			if tt.wantField != "" && (problem.Errors == nil || len(*problem.Errors) != 1 || (*problem.Errors)[0].Field != tt.wantField) {
+				t.Errorf("errors = %+v, want exactly one, on %s", problem.Errors, tt.wantField)
+			}
+		})
+	}
+}

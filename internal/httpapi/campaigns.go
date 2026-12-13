@@ -38,14 +38,7 @@ func (s *Server) CreateCampaign(ctx context.Context, request apigen.CreateCampai
 		return nil, err
 	}
 
-	created, err := s.campaigns.CreateCampaign(ctx, caller.UserID, caller.OrganizationID, campaign.NewCampaign{
-		Name:          request.Body.Name,
-		Timezone:      request.Body.Timezone,
-		StartsOn:      request.Body.StartsOn.Time,
-		EndsOn:        optionalTime(request.Body.EndsOn),
-		EventStartsOn: optionalTime(request.Body.EventStartsOn),
-		EventEndsOn:   optionalTime(request.Body.EventEndsOn),
-	})
+	created, err := s.campaigns.CreateCampaign(ctx, caller.UserID, caller.OrganizationID, campaignSettings(*request.Body))
 	var invalid *campaign.ValidationError
 	if errors.As(err, &invalid) {
 		return apigen.CreateCampaign422ApplicationProblemPlusJSONResponse{
@@ -74,6 +67,38 @@ func (s *Server) GetCampaign(ctx context.Context, _ apigen.GetCampaignRequestObj
 		return nil, err
 	}
 	return apigen.GetCampaign200JSONResponse(campaignResponse(found, caller.Campaign.Level.String())), nil
+}
+
+// UpdateCampaign replaces the settings of the campaign in the path.
+func (s *Server) UpdateCampaign(ctx context.Context, request apigen.UpdateCampaignRequestObject) (apigen.UpdateCampaignResponseObject, error) {
+	caller, err := mustCampaignActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	updated, err := s.campaigns.UpdateCampaign(ctx, caller.manager(), campaignSettings(*request.Body))
+	var invalid *campaign.ValidationError
+	if errors.As(err, &invalid) {
+		return apigen.UpdateCampaign422ApplicationProblemPlusJSONResponse{
+			UnprocessableEntityApplicationProblemPlusJSONResponse: apigen.UnprocessableEntityApplicationProblemPlusJSONResponse(
+				validationProblem(invalid)),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateCampaign200JSONResponse(campaignResponse(updated, caller.Campaign.Level.String())), nil
+}
+
+func campaignSettings(body apigen.CampaignSettings) campaign.CampaignSettings {
+	return campaign.CampaignSettings{
+		Name:          body.Name,
+		Timezone:      body.Timezone,
+		StartsOn:      body.StartsOn.Time,
+		EndsOn:        optionalTime(body.EndsOn),
+		EventStartsOn: optionalTime(body.EventStartsOn),
+		EventEndsOn:   optionalTime(body.EventEndsOn),
+	}
 }
 
 func campaignResponse(c campaign.Campaign, access string) apigen.Campaign {

@@ -425,7 +425,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/NewCampaign"
+              $ref: "#/components/schemas/CampaignSettings"
       responses:
         "201":
           description: Created.
@@ -461,6 +461,40 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateCampaign
+      tags: [campaigns]
+      summary: Replace a campaign's settings
+      description: |
+        Chairs only. Every setting is replaced by what is sent: a date that is
+        null or left out is cleared. Send the whole form, not just the fields
+        that changed.
+
+        Changing the time zone or the dates changes how reporting periods are
+        computed from then on. Each changed setting is recorded in the audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignSettings"
+      responses:
+        "200":
+          description: The campaign as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /api/v1/campaigns/{campaign_id}/invitations:
     parameters:
@@ -985,8 +1019,11 @@ components:
         access:
           $ref: "#/components/schemas/CampaignAccess"
 
-    NewCampaign:
+    CampaignSettings:
       type: object
+      description: |
+        Everything about a campaign that a person sets. Used both to create a
+        campaign and to replace its settings.
       required: [name, timezone, starts_on]
       properties:
         name:

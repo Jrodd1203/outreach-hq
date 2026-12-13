@@ -58,8 +58,9 @@ type Campaign struct {
 	Archived      bool
 }
 
-// NewCampaign is the input for CreateCampaign.
-type NewCampaign struct {
+// CampaignSettings is everything about a campaign that a person sets. It is
+// the input for both creating a campaign and replacing its settings.
+type CampaignSettings struct {
 	Name          string
 	Timezone      string
 	StartsOn      time.Time
@@ -75,7 +76,7 @@ type CampaignForUser struct {
 	Access string
 }
 
-func (in *NewCampaign) validate() error {
+func (in *CampaignSettings) validate() error {
 	var fields []FieldError
 	add := func(field, message string) { fields = append(fields, FieldError{field, message}) }
 
@@ -125,7 +126,7 @@ func validTimezone(name string) bool {
 //
 // The creator is not made a member: admins reach every campaign through their
 // admin rights, and membership means doing outreach.
-func (s *Service) CreateCampaign(ctx context.Context, actorID, organizationID uuid.UUID, in NewCampaign) (Campaign, error) {
+func (s *Service) CreateCampaign(ctx context.Context, actorID, organizationID uuid.UUID, in CampaignSettings) (Campaign, error) {
 	if err := in.validate(); err != nil {
 		return Campaign{}, err
 	}
@@ -162,6 +163,82 @@ func (s *Service) CreateCampaign(ctx context.Context, actorID, organizationID uu
 		return Campaign{}, err
 	}
 	return campaignFromRow(created), nil
+}
+
+// UpdateCampaign replaces the settings of m's campaign with in. Every field
+// is set: a nil date clears that date. Each setting that actually changes is
+// recorded in the audit log with its old and new value; a request that
+// changes nothing is not audited.
+func (s *Service) UpdateCampaign(ctx context.Context, m Manager, in CampaignSettings) (Campaign, error) {
+	if err := in.validate(); err != nil {
+		return Campaign{}, err
+	}
+
+	var updated dbgen.Campaign
+	err := db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+		current, err := q.LockCampaign(ctx, m.CampaignID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCampaignNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock campaign: %w", err)
+		}
+		updated = current
+
+		detail := map[string]any{}
+		changed := func(field string, before, after any) {
+			if before != after {
+				detail[field] = map[string]any{"before": before, "after": after}
+			}
+		}
+		changed("name", current.Name, in.Name)
+		changed("timezone", current.Timezone, in.Timezone)
+		changed("starts_on", dateString(&current.StartsOn), dateString(&in.StartsOn))
+		changed("ends_on", dateString(current.EndsOn), dateString(in.EndsOn))
+		changed("event_starts_on", dateString(current.EventStartsOn), dateString(in.EventStartsOn))
+		changed("event_ends_on", dateString(current.EventEndsOn), dateString(in.EventEndsOn))
+		if len(detail) == 0 {
+			return nil
+		}
+
+		updated, err = q.UpdateCampaignSettings(ctx, dbgen.UpdateCampaignSettingsParams{
+			ID:            m.CampaignID,
+			Name:          in.Name,
+			Timezone:      in.Timezone,
+			StartsOn:      in.StartsOn,
+			EndsOn:        in.EndsOn,
+			EventStartsOn: in.EventStartsOn,
+			EventEndsOn:   in.EventEndsOn,
+		})
+		if isUniqueViolation(err) {
+			return &ValidationError{Fields: []FieldError{{"name", "is already used by another campaign"}}}
+		}
+		if err != nil {
+			return fmt.Errorf("update campaign: %w", err)
+		}
+		return audit.Record(ctx, q, audit.Entry{
+			OrganizationID: m.OrganizationID,
+			CampaignID:     &m.CampaignID,
+			ActorUserID:    &m.UserID,
+			Action:         "campaign.update",
+			EntityType:     "campaign",
+			EntityID:       m.CampaignID.String(),
+			Detail:         detail,
+		})
+	})
+	if err != nil {
+		return Campaign{}, err
+	}
+	return campaignFromRow(updated), nil
+}
+
+// dateString renders a calendar date for comparison and for the audit log.
+// A nil date is the empty string.
+func dateString(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Format(time.DateOnly)
 }
 
 // GetCampaign returns one campaign. The caller must already have established

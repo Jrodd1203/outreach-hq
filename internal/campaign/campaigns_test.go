@@ -29,8 +29,8 @@ func (e env) admin(t *testing.T) (org, user uuid.UUID) {
 	return org, user
 }
 
-func validCampaign() campaign.NewCampaign {
-	return campaign.NewCampaign{
+func validCampaign() campaign.CampaignSettings {
+	return campaign.CampaignSettings{
 		Name:          "Example Hackathon 2027",
 		Timezone:      "America/New_York",
 		StartsOn:      date(2026, time.September, 1),
@@ -85,7 +85,7 @@ func TestCreateCampaign(t *testing.T) {
 	})
 
 	t.Run("optional dates may be left out", func(t *testing.T) {
-		minimal, err := e.svc.CreateCampaign(ctx, admin, org, campaign.NewCampaign{
+		minimal, err := e.svc.CreateCampaign(ctx, admin, org, campaign.CampaignSettings{
 			Name: "Minimal", Timezone: "UTC", StartsOn: date(2026, time.September, 1),
 		})
 		if err != nil {
@@ -105,18 +105,18 @@ func TestCreateCampaignValidation(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		change    func(*campaign.NewCampaign)
+		change    func(*campaign.CampaignSettings)
 		wantField string
 	}{
-		{"blank name", func(c *campaign.NewCampaign) { c.Name = "   " }, "name"},
-		{"name too long", func(c *campaign.NewCampaign) { c.Name = strings.Repeat("x", 121) }, "name"},
-		{"empty time zone", func(c *campaign.NewCampaign) { c.Timezone = "" }, "timezone"},
-		{"the server's local zone", func(c *campaign.NewCampaign) { c.Timezone = "Local" }, "timezone"},
-		{"a zone that does not exist", func(c *campaign.NewCampaign) { c.Timezone = "Mars/Olympus_Mons" }, "timezone"},
-		{"an abbreviation, not a zone name", func(c *campaign.NewCampaign) { c.Timezone = "Eastern" }, "timezone"},
-		{"no start date", func(c *campaign.NewCampaign) { c.StartsOn = time.Time{} }, "starts_on"},
-		{"ends before it starts", func(c *campaign.NewCampaign) { c.EndsOn = ptr(date(2026, time.August, 31)) }, "ends_on"},
-		{"event ends before it starts", func(c *campaign.NewCampaign) { c.EventEndsOn = ptr(date(2027, time.February, 19)) }, "event_ends_on"},
+		{"blank name", func(c *campaign.CampaignSettings) { c.Name = "   " }, "name"},
+		{"name too long", func(c *campaign.CampaignSettings) { c.Name = strings.Repeat("x", 121) }, "name"},
+		{"empty time zone", func(c *campaign.CampaignSettings) { c.Timezone = "" }, "timezone"},
+		{"the server's local zone", func(c *campaign.CampaignSettings) { c.Timezone = "Local" }, "timezone"},
+		{"a zone that does not exist", func(c *campaign.CampaignSettings) { c.Timezone = "Mars/Olympus_Mons" }, "timezone"},
+		{"an abbreviation, not a zone name", func(c *campaign.CampaignSettings) { c.Timezone = "Eastern" }, "timezone"},
+		{"no start date", func(c *campaign.CampaignSettings) { c.StartsOn = time.Time{} }, "starts_on"},
+		{"ends before it starts", func(c *campaign.CampaignSettings) { c.EndsOn = ptr(date(2026, time.August, 31)) }, "ends_on"},
+		{"event ends before it starts", func(c *campaign.CampaignSettings) { c.EventEndsOn = ptr(date(2027, time.February, 19)) }, "event_ends_on"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -135,7 +135,7 @@ func TestCreateCampaignValidation(t *testing.T) {
 	}
 
 	t.Run("every problem is reported at once", func(t *testing.T) {
-		_, err := e.svc.CreateCampaign(ctx, admin, org, campaign.NewCampaign{})
+		_, err := e.svc.CreateCampaign(ctx, admin, org, campaign.CampaignSettings{})
 		var invalid *campaign.ValidationError
 		if !errors.As(err, &invalid) {
 			t.Fatalf("CreateCampaign() error = %v, want a ValidationError", err)

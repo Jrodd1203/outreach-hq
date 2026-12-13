@@ -17,7 +17,7 @@ In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`
 `POST /api/v1/organization/invitations`,
 `DELETE /api/v1/organization/invitations/{invitation_id}`, `GET` and
 `POST /api/v1/campaigns`,
-`GET /api/v1/campaigns/{campaign_id}`, `GET` and `POST …/invitations`,
+`GET` and `PUT /api/v1/campaigns/{campaign_id}`, `GET` and `POST …/invitations`,
 `DELETE …/invitations/{invitation_id}`, `GET …/members`, `PATCH …/members/{user_id}`,
 `POST …/members/{user_id}/aliases`, `DELETE …/members/{user_id}/aliases/{alias_id}`, the
 `sessionCookie` security scheme, and the shared `Problem` error schema and error responses.
@@ -146,7 +146,9 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | `GET /api/v1/campaigns` | Any | Campaigns the caller belongs to; all campaigns for admins |
 | `POST /api/v1/campaigns` | Admin | Create a campaign |
 | `GET /api/v1/campaigns/{campaign_id}` | Lead | Settings: name, timezone, dates |
-| `PATCH /api/v1/campaigns/{campaign_id}` | Chair | Update settings. Archiving requires admin |
+| `PUT /api/v1/campaigns/{campaign_id}` | Chair | Replace the campaign's settings: name, timezone, and dates. Every setting is replaced, so a date that is null or left out is cleared. Each changed setting is audited with its old and new value |
+
+Settings are replaced with `PUT`, not patched: a partial update could not tell "leave this date alone" from "clear this date". Archiving a campaign is not available yet; it arrives when archived campaigns become read-only (V1.0, historical campaign management).
 
 ### 3.4 Members, invitations, aliases
 

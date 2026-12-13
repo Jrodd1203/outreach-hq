@@ -212,3 +212,76 @@ func (q *Queries) ListOrganizationCampaigns(ctx context.Context, organizationID 
 	}
 	return items, nil
 }
+
+const lockCampaign = `-- name: LockCampaign :one
+SELECT id, organization_id, name, timezone, starts_on, ends_on, event_starts_on, event_ends_on, archived_at, created_at FROM campaigns
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockCampaign(ctx context.Context, id uuid.UUID) (Campaign, error) {
+	row := q.db.QueryRow(ctx, lockCampaign, id)
+	var i Campaign
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Timezone,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.EventStartsOn,
+		&i.EventEndsOn,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const updateCampaignSettings = `-- name: UpdateCampaignSettings :one
+UPDATE campaigns
+SET name = $2,
+    timezone = $3,
+    starts_on = $4,
+    ends_on = $5,
+    event_starts_on = $6,
+    event_ends_on = $7
+WHERE id = $1
+RETURNING id, organization_id, name, timezone, starts_on, ends_on, event_starts_on, event_ends_on, archived_at, created_at
+`
+
+type UpdateCampaignSettingsParams struct {
+	ID            uuid.UUID
+	Name          string
+	Timezone      string
+	StartsOn      time.Time
+	EndsOn        *time.Time
+	EventStartsOn *time.Time
+	EventEndsOn   *time.Time
+}
+
+// Replaces every setting of a campaign. A NULL date clears it.
+func (q *Queries) UpdateCampaignSettings(ctx context.Context, arg UpdateCampaignSettingsParams) (Campaign, error) {
+	row := q.db.QueryRow(ctx, updateCampaignSettings,
+		arg.ID,
+		arg.Name,
+		arg.Timezone,
+		arg.StartsOn,
+		arg.EndsOn,
+		arg.EventStartsOn,
+		arg.EventEndsOn,
+	)
+	var i Campaign
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Timezone,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.EventStartsOn,
+		&i.EventEndsOn,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}

@@ -47,3 +47,20 @@ LEFT JOIN campaign_members cm
  AND cm.user_id = sqlc.arg(user_id)
  AND cm.deactivated_at IS NULL
 WHERE c.id = sqlc.arg(campaign_id);
+
+-- name: LockCampaign :one
+SELECT * FROM campaigns
+WHERE id = $1
+FOR UPDATE;
+
+-- Replaces every setting of a campaign. A NULL date clears it.
+-- name: UpdateCampaignSettings :one
+UPDATE campaigns
+SET name = $2,
+    timezone = $3,
+    starts_on = $4,
+    ends_on = $5,
+    event_starts_on = $6,
+    event_ends_on = $7
+WHERE id = $1
+RETURNING *;

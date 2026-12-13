@@ -179,6 +179,19 @@ type CampaignMembership struct {
 // CampaignRole defines model for CampaignRole.
 type CampaignRole string
 
+// CampaignSettings Everything about a campaign that a person sets. Used both to create a
+// campaign and to replace its settings.
+type CampaignSettings struct {
+	EndsOn        *openapi_types.Date `json:"ends_on"`
+	EventEndsOn   *openapi_types.Date `json:"event_ends_on"`
+	EventStartsOn *openapi_types.Date `json:"event_starts_on"`
+	Name          string              `json:"name"`
+	StartsOn      openapi_types.Date  `json:"starts_on"`
+
+	// Timezone Example: America/New_York
+	Timezone string `json:"timezone"`
+}
+
 // CreatedCampaignInvitation defines model for CreatedCampaignInvitation.
 type CreatedCampaignInvitation struct {
 	Invitation CampaignInvitation `json:"invitation"`
@@ -248,18 +261,6 @@ type Me struct {
 type NewAdminInvitation struct {
 	// Email Who the invitation is for.
 	Email string `json:"email"`
-}
-
-// NewCampaign defines model for NewCampaign.
-type NewCampaign struct {
-	EndsOn        *openapi_types.Date `json:"ends_on"`
-	EventEndsOn   *openapi_types.Date `json:"event_ends_on"`
-	EventStartsOn *openapi_types.Date `json:"event_starts_on"`
-	Name          string              `json:"name"`
-	StartsOn      openapi_types.Date  `json:"starts_on"`
-
-	// Timezone Example: America/New_York
-	Timezone string `json:"timezone"`
 }
 
 // NewCampaignInvitation defines model for NewCampaignInvitation.
@@ -395,7 +396,10 @@ type LogoutParams struct {
 }
 
 // CreateCampaignJSONRequestBody defines body for CreateCampaign for application/json ContentType.
-type CreateCampaignJSONRequestBody = NewCampaign
+type CreateCampaignJSONRequestBody = CampaignSettings
+
+// UpdateCampaignJSONRequestBody defines body for UpdateCampaign for application/json ContentType.
+type UpdateCampaignJSONRequestBody = CampaignSettings
 
 // CreateCampaignInvitationJSONRequestBody defines body for CreateCampaignInvitation for application/json ContentType.
 type CreateCampaignInvitationJSONRequestBody = NewCampaignInvitation
@@ -432,6 +436,9 @@ type ServerInterface interface {
 	// GetCampaign One campaign
 	// (GET /api/v1/campaigns/{campaign_id})
 	GetCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
+	// UpdateCampaign Replace a campaign's settings
+	// (PUT /api/v1/campaigns/{campaign_id})
+	UpdateCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
 	// ListCampaignInvitations Invitations to a campaign
 	// (GET /api/v1/campaigns/{campaign_id}/invitations)
 	ListCampaignInvitations(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
@@ -515,6 +522,12 @@ func (_ Unimplemented) CreateCampaign(w http.ResponseWriter, r *http.Request) {
 // GetCampaign One campaign
 // (GET /api/v1/campaigns/{campaign_id})
 func (_ Unimplemented) GetCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateCampaign Replace a campaign's settings
+// (PUT /api/v1/campaigns/{campaign_id})
+func (_ Unimplemented) UpdateCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -698,6 +711,32 @@ func (siw *ServerInterfaceWrapper) GetCampaign(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCampaign(w, r, campaignId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateCampaign operation middleware
+func (siw *ServerInterfaceWrapper) UpdateCampaign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateCampaign(w, r, campaignId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1341,6 +1380,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/campaigns/{campaign_id}", wrapper.GetCampaign)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/campaigns/{campaign_id}", wrapper.UpdateCampaign)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/campaigns/{campaign_id}/invitations", wrapper.ListCampaignInvitations)
 	})
 	r.Group(func(r chi.Router) {
@@ -1552,6 +1594,109 @@ func (response GetCampaign404ApplicationProblemPlusJSONResponse) VisitGetCampaig
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaign_id"`
+	Body       *UpdateCampaignJSONRequestBody
+}
+
+type UpdateCampaignResponseObject interface {
+	VisitUpdateCampaignResponse(w http.ResponseWriter) error
+}
+
+type UpdateCampaign200JSONResponse Campaign
+
+func (response UpdateCampaign200JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateCampaign400ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateCampaign401ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateCampaign403ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateCampaign404ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateCampaign422ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3035,6 +3180,9 @@ type StrictServerInterface interface {
 	// GetCampaign One campaign
 	// (GET /api/v1/campaigns/{campaign_id})
 	GetCampaign(ctx context.Context, request GetCampaignRequestObject) (GetCampaignResponseObject, error)
+	// UpdateCampaign Replace a campaign's settings
+	// (PUT /api/v1/campaigns/{campaign_id})
+	UpdateCampaign(ctx context.Context, request UpdateCampaignRequestObject) (UpdateCampaignResponseObject, error)
 	// ListCampaignInvitations Invitations to a campaign
 	// (GET /api/v1/campaigns/{campaign_id}/invitations)
 	ListCampaignInvitations(ctx context.Context, request ListCampaignInvitationsRequestObject) (ListCampaignInvitationsResponseObject, error)
@@ -3216,6 +3364,39 @@ func (sh *strictHandler) GetCampaign(w http.ResponseWriter, r *http.Request, cam
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCampaignResponseObject); ok {
 		if err := validResponse.VisitGetCampaignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateCampaign operation middleware
+func (sh *strictHandler) UpdateCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
+	var request UpdateCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	var body UpdateCampaignJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateCampaign(ctx, request.(UpdateCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateCampaign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateCampaignResponseObject); ok {
+		if err := validResponse.VisitUpdateCampaignResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
