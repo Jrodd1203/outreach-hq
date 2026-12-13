@@ -19,6 +19,7 @@ import (
 	// database means that works in container images that do not ship one.
 	_ "time/tzdata"
 
+	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/config"
@@ -155,6 +156,7 @@ func serve(ctx context.Context, inv invocation) error {
 			AllowDevLogin: devLogin,
 		}),
 		Campaigns:     campaign.NewService(pool, campaign.Options{}),
+		AuditLog:      audit.NewLog(pool),
 		BaseURL:       cfg.BaseURL,
 		SecureCookies: cfg.SecureCookies(),
 		DevLogin:      devLogin,

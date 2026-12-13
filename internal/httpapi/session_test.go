@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
@@ -46,6 +47,7 @@ func newApp(t *testing.T, configure func(*Options)) app {
 	}
 	opts.Auth = auth.NewService(dbgen.New(pool), auth.Options{AllowDevLogin: opts.DevLogin})
 	opts.Campaigns = campaign.NewService(pool, campaign.Options{})
+	opts.AuditLog = audit.NewLog(pool)
 
 	return app{handler: NewRouter(opts), pool: pool, campaigns: opts.Campaigns, logs: logs}
 }

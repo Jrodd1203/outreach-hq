@@ -12,6 +12,7 @@ the same change.
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
 `POST /api/v1/invitations/accept`, `GET` and `PATCH /api/v1/organization`,
+`GET /api/v1/organization/audit-log`, `GET …/audit-log`,
 `GET /api/v1/organization/members`,
 `PATCH /api/v1/organization/members/{user_id}`, `GET` and
 `POST /api/v1/organization/invitations`,
@@ -43,7 +44,7 @@ defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
 | Timestamps | RFC 3339 in UTC, for example `2027-01-11T15:04:05Z` |
 | Dates | `YYYY-MM-DD`, interpreted in the campaign timezone |
 | Errors | `application/problem+json` (RFC 9457) with `type`, `title`, `status`, `detail`, and for validation failures an `errors` array of `{field, message}` |
-| Pagination | Cursor-based: `?limit=` (default 50, maximum 200) and `?cursor=`. Responses carry `next_cursor`, null on the last page. Lists that are small by nature (campaigns, members, invitations) are returned whole |
+| Pagination | Cursor-based: `?limit=` (default 50, from 1 to 200) and `?cursor=`. Responses carry `next_cursor`, null on the last page. The cursor is opaque: pass back what you were given. A limit out of range is a 422; a cursor the server never issued is a 400. Paging is stable: an item added while you page never shifts later pages. Lists that are small by nature (campaigns, members, invitations) are returned whole |
 | Scoping | All campaign data lives under `/campaigns/{campaign_id}`. A campaign the caller cannot access returns 404, not 403, so its existence is not revealed |
 | Lead scoping | Where a route accepts `user_id`, a lead may pass only their own ID or omit it. Passing another member's ID returns 403 |
 | Request size | Bodies over 1 MB are refused |
@@ -137,7 +138,7 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | `GET /api/v1/organization/invitations` | The invitations that are not for a campaign: the bootstrap invitation and admin invitations, each with a status |
 | `POST /api/v1/organization/invitations` | `{email}`. Invite someone who is not yet in the organization to be an admin. Returns `{invitation, link}`; the link is shown only once |
 | `DELETE /api/v1/organization/invitations/{invitation_id}` | Revoke. Already revoked: still 204. Already accepted: 409. A campaign invitation's ID: 404 |
-| `GET /api/v1/organization/audit-log` | Paginated, filterable by action and actor |
+| `GET /api/v1/organization/audit-log` | Every recorded change in the organization, including those inside campaigns, newest first. Paginated; filter with `action` and `actor_user_id` |
 
 ### 3.3 Campaigns
 
@@ -321,7 +322,7 @@ Rules the response shape encodes:
 
 | Method and path | Role | Purpose |
 | --- | --- | --- |
-| `GET …/audit-log` | Chair | Campaign-scoped audit entries, paginated, filterable by action, actor, and entity |
+| `GET …/audit-log` | Chair | Every recorded change within the campaign, newest first. Changes to the organization itself are not included. Paginated; filter with `action` and `actor_user_id` |
 | `GET /healthz` | Public | Process is up |
 | `GET /readyz` | Public | Database reachable and migrations current |
 | `GET /api/v1/openapi.yaml` | Public | The API contract |

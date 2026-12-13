@@ -392,6 +392,35 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/organization/audit-log:
+    get:
+      operationId: listOrganizationAuditLog
+      tags: [organization]
+      summary: The organization's audit log
+      description: |
+        Organization admins only. Every recorded change in the organization,
+        including those inside campaigns, newest first.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditAction"
+        - $ref: "#/components/parameters/AuditActorId"
+      responses:
+        "200":
+          description: One page of the log.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
   /api/v1/campaigns:
     get:
       operationId: listCampaigns
@@ -485,6 +514,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /api/v1/campaigns/{campaign_id}/audit-log:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: listCampaignAuditLog
+      tags: [campaigns]
+      summary: A campaign's audit log
+      description: |
+        Chairs only. Every recorded change within the campaign, newest first.
+        Changes to the organization itself are not included.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/AuditAction"
+        - $ref: "#/components/parameters/AuditActorId"
+      responses:
+        "200":
+          description: One page of the log.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditLogPage"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -746,6 +808,35 @@ components:
         type: string
         format: uuid
 
+    Limit:
+      name: limit
+      in: query
+      description: How many items to return. From 1 to 200.
+      schema:
+        type: integer
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        Where to continue from: the `next_cursor` of the previous page. Leave
+        it out for the first page. It is opaque; do not construct or parse it.
+      schema:
+        type: string
+    AuditAction:
+      name: action
+      in: query
+      description: Only entries with exactly this action, such as `member.deactivate`.
+      schema:
+        type: string
+    AuditActorId:
+      name: actor_user_id
+      in: query
+      description: Only entries for changes made by this user.
+      schema:
+        type: string
+        format: uuid
+
     MemberUserId:
       name: user_id
       in: path
@@ -851,6 +942,64 @@ components:
     CampaignRole:
       type: string
       enum: [chair, lead]
+
+    AuditLogPage:
+      type: object
+      required: [entries, next_cursor]
+      properties:
+        entries:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+        next_cursor:
+          type: string
+          nullable: true
+          description: Pass as `cursor` to get the next page. Null on the last page.
+
+    AuditEntry:
+      type: object
+      required: [id, created_at, action, entity_type, entity_id, campaign_id, actor, detail]
+      properties:
+        id:
+          type: string
+          description: Identifies the entry. Entries are never changed or removed.
+        created_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          description: What happened, as `entity.verb`.
+          example: member.deactivate
+        entity_type:
+          type: string
+          example: campaign_member
+        entity_id:
+          type: string
+        campaign_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null for changes to the organization itself.
+        actor:
+          nullable: true
+          description: Who made the change. Null for the system and the command line.
+          allOf:
+            - $ref: "#/components/schemas/AuditActor"
+        detail:
+          type: object
+          description: Old and new values, where there are any. The shape depends on the action.
+          additionalProperties: true
+
+    AuditActor:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
 
     Organization:
       type: object

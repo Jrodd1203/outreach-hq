@@ -6,6 +6,7 @@ package apigen
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -98,6 +99,46 @@ func (e InvitationStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AuditActor defines model for AuditActor.
+type AuditActor struct {
+	DisplayName string             `json:"display_name"`
+	UserId      openapi_types.UUID `json:"user_id"`
+}
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	// Action What happened, as `entity.verb`.
+	//
+	// Example: member.deactivate
+	Action string `json:"action"`
+
+	// Actor Who made the change. Null for the system and the command line.
+	Actor *AuditActor `json:"actor"`
+
+	// CampaignId Null for changes to the organization itself.
+	CampaignId *openapi_types.UUID `json:"campaign_id"`
+	CreatedAt  time.Time           `json:"created_at"`
+
+	// Detail Old and new values, where there are any. The shape depends on the action.
+	Detail   map[string]any `json:"detail"`
+	EntityId string         `json:"entity_id"`
+
+	// EntityType Example: campaign_member
+	EntityType string `json:"entity_type"`
+
+	// Id Identifies the entry. Entries are never changed or removed.
+	Id string `json:"id"`
+}
+
+// AuditLogPage defines model for AuditLogPage.
+type AuditLogPage struct {
+	// Entries Newest first.
+	Entries []AuditEntry `json:"entries"`
+
+	// NextCursor Pass as `cursor` to get the next page. Null on the last page.
+	NextCursor *string `json:"next_cursor"`
 }
 
 // Campaign defines model for Campaign.
@@ -366,8 +407,20 @@ type User struct {
 	Id          openapi_types.UUID `json:"id"`
 }
 
+// AuditAction defines model for AuditAction.
+type AuditAction = string
+
+// AuditActorId defines model for AuditActorId.
+type AuditActorId = openapi_types.UUID
+
 // CampaignId defines model for CampaignId.
 type CampaignId = openapi_types.UUID
+
+// Cursor defines model for Cursor.
+type Cursor = string
+
+// Limit defines model for Limit.
+type Limit = int
 
 // MemberUserId defines model for MemberUserId.
 type MemberUserId = openapi_types.UUID
@@ -389,6 +442,38 @@ type Unauthorized = Problem
 
 // UnprocessableEntity An error, in the RFC 9457 problem details format.
 type UnprocessableEntity = Problem
+
+// ListCampaignAuditLogParams defines parameters for ListCampaignAuditLog.
+type ListCampaignAuditLogParams struct {
+	// Limit How many items to return. From 1 to 200.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Where to continue from: the `next_cursor` of the previous page. Leave
+	// it out for the first page. It is opaque; do not construct or parse it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Action Only entries with exactly this action, such as `member.deactivate`.
+	Action *AuditAction `form:"action,omitempty" json:"action,omitempty"`
+
+	// ActorUserId Only entries for changes made by this user.
+	ActorUserId *AuditActorId `form:"actor_user_id,omitempty" json:"actor_user_id,omitempty"`
+}
+
+// ListOrganizationAuditLogParams defines parameters for ListOrganizationAuditLog.
+type ListOrganizationAuditLogParams struct {
+	// Limit How many items to return. From 1 to 200.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Where to continue from: the `next_cursor` of the previous page. Leave
+	// it out for the first page. It is opaque; do not construct or parse it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Action Only entries with exactly this action, such as `member.deactivate`.
+	Action *AuditAction `form:"action,omitempty" json:"action,omitempty"`
+
+	// ActorUserId Only entries for changes made by this user.
+	ActorUserId *AuditActorId `form:"actor_user_id,omitempty" json:"actor_user_id,omitempty"`
+}
 
 // LogoutParams defines parameters for Logout.
 type LogoutParams struct {
@@ -439,6 +524,9 @@ type ServerInterface interface {
 	// UpdateCampaign Replace a campaign's settings
 	// (PUT /api/v1/campaigns/{campaign_id})
 	UpdateCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
+	// ListCampaignAuditLog A campaign's audit log
+	// (GET /api/v1/campaigns/{campaign_id}/audit-log)
+	ListCampaignAuditLog(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ListCampaignAuditLogParams)
 	// ListCampaignInvitations Invitations to a campaign
 	// (GET /api/v1/campaigns/{campaign_id}/invitations)
 	ListCampaignInvitations(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
@@ -478,6 +566,9 @@ type ServerInterface interface {
 	// UpdateOrganization Change the organization's settings
 	// (PATCH /api/v1/organization)
 	UpdateOrganization(w http.ResponseWriter, r *http.Request)
+	// ListOrganizationAuditLog The organization's audit log
+	// (GET /api/v1/organization/audit-log)
+	ListOrganizationAuditLog(w http.ResponseWriter, r *http.Request, params ListOrganizationAuditLogParams)
 	// ListOrganizationInvitations Invitations to the organization
 	// (GET /api/v1/organization/invitations)
 	ListOrganizationInvitations(w http.ResponseWriter, r *http.Request)
@@ -528,6 +619,12 @@ func (_ Unimplemented) GetCampaign(w http.ResponseWriter, r *http.Request, campa
 // UpdateCampaign Replace a campaign's settings
 // (PUT /api/v1/campaigns/{campaign_id})
 func (_ Unimplemented) UpdateCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCampaignAuditLog A campaign's audit log
+// (GET /api/v1/campaigns/{campaign_id}/audit-log)
+func (_ Unimplemented) ListCampaignAuditLog(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ListCampaignAuditLogParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -606,6 +703,12 @@ func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request) {
 // UpdateOrganization Change the organization's settings
 // (PATCH /api/v1/organization)
 func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListOrganizationAuditLog The organization's audit log
+// (GET /api/v1/organization/audit-log)
+func (_ Unimplemented) ListOrganizationAuditLog(w http.ResponseWriter, r *http.Request, params ListOrganizationAuditLogParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -737,6 +840,87 @@ func (siw *ServerInterfaceWrapper) UpdateCampaign(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCampaign(w, r, campaignId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCampaignAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) ListCampaignAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCampaignAuditLogParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "action" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "action", r.URL.Query(), &params.Action, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "action"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_user_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_user_id", r.URL.Query(), &params.ActorUserId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_user_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_user_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCampaignAuditLog(w, r, campaignId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1048,6 +1232,78 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganization(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrganizationAuditLogParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "action" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "action", r.URL.Query(), &params.Action, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "action"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_user_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_user_id", r.URL.Query(), &params.ActorUserId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_user_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_user_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationAuditLog(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1371,6 +1627,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/organization/invitations/{invitation_id}", wrapper.RevokeOrganizationInvitation)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organization/audit-log", wrapper.ListOrganizationAuditLog)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/campaigns", wrapper.ListCampaigns)
 	})
 	r.Group(func(r chi.Router) {
@@ -1381,6 +1640,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/campaigns/{campaign_id}", wrapper.UpdateCampaign)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/campaigns/{campaign_id}/audit-log", wrapper.ListCampaignAuditLog)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/campaigns/{campaign_id}/invitations", wrapper.ListCampaignInvitations)
@@ -1690,6 +1952,109 @@ type UpdateCampaign422ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateCampaign422ApplicationProblemPlusJSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLogRequestObject struct {
+	CampaignId CampaignId `json:"campaign_id"`
+	Params     ListCampaignAuditLogParams
+}
+
+type ListCampaignAuditLogResponseObject interface {
+	VisitListCampaignAuditLogResponse(w http.ResponseWriter) error
+}
+
+type ListCampaignAuditLog200JSONResponse AuditLogPage
+
+func (response ListCampaignAuditLog200JSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLog400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaignAuditLog400ApplicationProblemPlusJSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLog401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaignAuditLog401ApplicationProblemPlusJSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLog403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaignAuditLog403ApplicationProblemPlusJSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLog404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaignAuditLog404ApplicationProblemPlusJSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignAuditLog422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaignAuditLog422ApplicationProblemPlusJSONResponse) VisitListCampaignAuditLogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
@@ -2688,6 +3053,92 @@ func (response UpdateOrganization422ApplicationProblemPlusJSONResponse) VisitUpd
 	return err
 }
 
+type ListOrganizationAuditLogRequestObject struct {
+	Params ListOrganizationAuditLogParams
+}
+
+type ListOrganizationAuditLogResponseObject interface {
+	VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationAuditLog200JSONResponse AuditLogPage
+
+func (response ListOrganizationAuditLog200JSONResponse) VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationAuditLog400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationAuditLog400ApplicationProblemPlusJSONResponse) VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationAuditLog401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationAuditLog401ApplicationProblemPlusJSONResponse) VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationAuditLog403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationAuditLog403ApplicationProblemPlusJSONResponse) VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationAuditLog422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationAuditLog422ApplicationProblemPlusJSONResponse) VisitListOrganizationAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationInvitationsRequestObject struct {
 }
 
@@ -3183,6 +3634,9 @@ type StrictServerInterface interface {
 	// UpdateCampaign Replace a campaign's settings
 	// (PUT /api/v1/campaigns/{campaign_id})
 	UpdateCampaign(ctx context.Context, request UpdateCampaignRequestObject) (UpdateCampaignResponseObject, error)
+	// ListCampaignAuditLog A campaign's audit log
+	// (GET /api/v1/campaigns/{campaign_id}/audit-log)
+	ListCampaignAuditLog(ctx context.Context, request ListCampaignAuditLogRequestObject) (ListCampaignAuditLogResponseObject, error)
 	// ListCampaignInvitations Invitations to a campaign
 	// (GET /api/v1/campaigns/{campaign_id}/invitations)
 	ListCampaignInvitations(ctx context.Context, request ListCampaignInvitationsRequestObject) (ListCampaignInvitationsResponseObject, error)
@@ -3222,6 +3676,9 @@ type StrictServerInterface interface {
 	// UpdateOrganization Change the organization's settings
 	// (PATCH /api/v1/organization)
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
+	// ListOrganizationAuditLog The organization's audit log
+	// (GET /api/v1/organization/audit-log)
+	ListOrganizationAuditLog(ctx context.Context, request ListOrganizationAuditLogRequestObject) (ListOrganizationAuditLogResponseObject, error)
 	// ListOrganizationInvitations Invitations to the organization
 	// (GET /api/v1/organization/invitations)
 	ListOrganizationInvitations(ctx context.Context, request ListOrganizationInvitationsRequestObject) (ListOrganizationInvitationsResponseObject, error)
@@ -3397,6 +3854,33 @@ func (sh *strictHandler) UpdateCampaign(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCampaignResponseObject); ok {
 		if err := validResponse.VisitUpdateCampaignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCampaignAuditLog operation middleware
+func (sh *strictHandler) ListCampaignAuditLog(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ListCampaignAuditLogParams) {
+	var request ListCampaignAuditLogRequestObject
+
+	request.CampaignId = campaignId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCampaignAuditLog(ctx, request.(ListCampaignAuditLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCampaignAuditLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCampaignAuditLogResponseObject); ok {
+		if err := validResponse.VisitListCampaignAuditLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3770,6 +4254,32 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationAuditLog operation middleware
+func (sh *strictHandler) ListOrganizationAuditLog(w http.ResponseWriter, r *http.Request, params ListOrganizationAuditLogParams) {
+	var request ListOrganizationAuditLogRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrganizationAuditLog(ctx, request.(ListOrganizationAuditLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationAuditLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationAuditLogResponseObject); ok {
+		if err := validResponse.VisitListOrganizationAuditLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

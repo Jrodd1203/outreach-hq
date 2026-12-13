@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
@@ -44,6 +45,8 @@ type Options struct {
 	Auth     *auth.Service
 	// Campaigns handles invitations and memberships.
 	Campaigns *campaign.Service
+	// AuditLog reads the record of who changed what.
+	AuditLog *audit.Log
 	// BaseURL is the public origin of the application, used to build the
 	// links the API hands out, such as invitation links.
 	BaseURL string
@@ -61,6 +64,7 @@ type Server struct {
 	database      ReadinessChecker
 	auth          *auth.Service
 	campaigns     *campaign.Service
+	auditLog      *audit.Log
 	baseURL       string
 	secureCookies bool
 }
@@ -74,6 +78,7 @@ func NewRouter(opts Options) http.Handler {
 		database:      opts.Database,
 		auth:          opts.Auth,
 		campaigns:     opts.Campaigns,
+		auditLog:      opts.AuditLog,
 		baseURL:       opts.BaseURL,
 		secureCookies: opts.SecureCookies,
 	}

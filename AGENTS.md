@@ -77,7 +77,10 @@ and work only within it.
   `internal/db/dbgen` by hand.
 - Network calls never happen inside a database transaction.
 - A change that touches several rows goes through `db.InTx`, and its audit entry is
-  written with `audit.Record` in the same transaction.
+  written with `audit.Record` in the same transaction. Every new kind of change must be
+  added to `TestEveryChangeMadeThroughTheAPIIsAudited`, which fails on an unlisted action.
+- Paginated lists follow `internal/httpapi/auditlog.go`: fetch one row more than the page
+  size to learn whether another page follows, and hand out cursors with `encodeCursor`.
 - Secrets given to a person (session tokens, invitation tokens) come from
   `internal/token`. Store only `token.Hash`. Never log them, and never put them in a URL
   path or query string; invitation links carry the token in the fragment.

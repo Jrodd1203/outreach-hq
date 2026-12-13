@@ -7,6 +7,7 @@ package dbgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -40,4 +41,86 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.Detail,
 	)
 	return err
+}
+
+const listAuditLogs = `-- name: ListAuditLogs :many
+SELECT a.id,
+       a.campaign_id,
+       a.actor_user_id,
+       actor.display_name AS actor_name,
+       a.action,
+       a.entity_type,
+       a.entity_id,
+       a.detail,
+       a.created_at
+FROM audit_logs a
+LEFT JOIN users actor ON actor.id = a.actor_user_id
+WHERE a.organization_id = $1
+  AND ($2::uuid IS NULL OR a.campaign_id = $2)
+  AND ($3::text IS NULL OR a.action = $3)
+  AND ($4::uuid IS NULL OR a.actor_user_id = $4)
+  AND ($5::bigint IS NULL OR a.id < $5)
+ORDER BY a.id DESC
+LIMIT $6
+`
+
+type ListAuditLogsParams struct {
+	OrganizationID uuid.UUID
+	CampaignID     uuid.NullUUID
+	Action         *string
+	ActorUserID    uuid.NullUUID
+	BeforeID       *int64
+	RowLimit       int32
+}
+
+type ListAuditLogsRow struct {
+	ID          int64
+	CampaignID  uuid.NullUUID
+	ActorUserID uuid.NullUUID
+	ActorName   *string
+	Action      string
+	EntityType  string
+	EntityID    string
+	Detail      []byte
+	CreatedAt   time.Time
+}
+
+// Audit entries for an organization, newest first, optionally narrowed to one
+// campaign, one action, or one actor. Pagination is by id: pass the id of the
+// last entry of the previous page as before_id.
+func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error) {
+	rows, err := q.db.Query(ctx, listAuditLogs,
+		arg.OrganizationID,
+		arg.CampaignID,
+		arg.Action,
+		arg.ActorUserID,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuditLogsRow{}
+	for rows.Next() {
+		var i ListAuditLogsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CampaignID,
+			&i.ActorUserID,
+			&i.ActorName,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.Detail,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

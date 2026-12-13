@@ -211,6 +211,8 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"GET /api/v1/organization":   organizationAdmin,
 		"PATCH /api/v1/organization": organizationAdmin,
 
+		"GET /api/v1/organization/audit-log": organizationAdmin,
+
 		"GET /api/v1/organization/members":             organizationAdmin,
 		"PATCH /api/v1/organization/members/{user_id}": organizationAdmin,
 
@@ -222,6 +224,8 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"POST /api/v1/campaigns":              organizationAdmin,
 		"GET /api/v1/campaigns/{campaign_id}": campaignLead,
 		"PUT /api/v1/campaigns/{campaign_id}": campaignChair,
+
+		"GET /api/v1/campaigns/{campaign_id}/audit-log": campaignChair,
 
 		"GET /api/v1/campaigns/{campaign_id}/invitations":                    campaignChair,
 		"POST /api/v1/campaigns/{campaign_id}/invitations":                   campaignChair,
