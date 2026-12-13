@@ -72,10 +72,11 @@ by group when implementing.
 | `00001_identity_and_tenancy.sql` | Section 3.1 |
 | `00002_campaigns_and_people.sql` | Section 3.2, and `audit_logs` with its trigger from section 3.5 |
 | `00003_user_email_verified.sql` | `users.email_verified` in section 3.1 |
+| `00004_mail_and_messages.sql` | Sections 3.3 and 3.4 |
 
-Sections 3.3 and 3.4, and the rest of 3.5, were reviewed by hand during planning but have
-not yet been run against a PostgreSQL server. As each becomes a migration, fix any error
-here in the same change.
+The rest of section 3.5 (`weekly_targets`, `correction_requests`) was reviewed by hand
+during planning but has not yet been run against a PostgreSQL server. When it becomes a
+migration, fix any error here in the same change.
 
 ### 3.1 Identity and tenancy
 
@@ -213,7 +214,8 @@ CREATE TABLE mailbox_connections (
     created_at              timestamptz NOT NULL DEFAULT now(),
     updated_at              timestamptz NOT NULL DEFAULT now(),
     UNIQUE (organization_id, provider, provider_account_id),
-    UNIQUE (id, organization_id)
+    UNIQUE (id, organization_id),
+    CHECK ((encrypted_refresh_token IS NULL) = (encryption_key_id IS NULL))
 );
 
 CREATE TABLE sync_sources (
@@ -233,11 +235,12 @@ CREATE TABLE sync_sources (
     last_sync_succeeded_at timestamptz,
     last_error_at          timestamptz,
     last_error             text,
-    consecutive_failures   integer NOT NULL DEFAULT 0,
+    consecutive_failures   integer NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
     created_at             timestamptz NOT NULL DEFAULT now(),
     UNIQUE (mailbox_connection_id, provider_folder_id),
     FOREIGN KEY (mailbox_connection_id, organization_id) REFERENCES mailbox_connections (id, organization_id),
-    FOREIGN KEY (campaign_id, organization_id) REFERENCES campaigns (id, organization_id)
+    FOREIGN KEY (campaign_id, organization_id) REFERENCES campaigns (id, organization_id),
+    CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL))
 );
 ```
 
@@ -387,6 +390,7 @@ CREATE INDEX ON email_messages (campaign_id) WHERE review_reason IS NOT NULL;
 CREATE INDEX ON message_recipients (address);
 CREATE INDEX ON message_sources (message_id);
 CREATE INDEX ON sync_sources (next_sync_at) WHERE status = 'active';
+CREATE INDEX ON sync_sources (campaign_id);
 CREATE INDEX ON sessions (user_id);
 CREATE INDEX ON sessions (expires_at);
 CREATE INDEX ON invitations (campaign_id);
