@@ -32,8 +32,9 @@ import (
 const usage = `Usage: outreach-hq <command>
 
 Commands:
-  serve      Run the HTTP server
-  migrate    Apply pending database migrations
+  start      Apply pending database migrations, then run the HTTP server
+  serve      Run the HTTP server without touching the database schema
+  migrate    Apply pending database migrations, then exit
   bootstrap  Create the organization and print a one-time admin invitation link
                -org NAME           name of the organization (needed the first time)
                -admin-email EMAIL  address of the person who will be the first admin
@@ -70,6 +71,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 	var command func(context.Context, invocation) error
 	switch args[0] {
+	case "start":
+		command = start
 	case "serve":
 		command = serve
 	case "migrate":
@@ -104,6 +107,20 @@ func noArgs(inv invocation) error {
 		return usageError{fmt.Sprintf("unexpected argument %q", inv.args[0])}
 	}
 	return nil
+}
+
+// start migrates and then serves. It is what a single-container deployment
+// runs: one command, no separate migration step to forget. Running several
+// instances is still safe, because migrations take a database lock and the
+// instances that lose the race find nothing left to apply.
+//
+// Deployments that want schema changes to be a separate, deliberate step run
+// migrate and serve themselves.
+func start(ctx context.Context, inv invocation) error {
+	if err := migrate(ctx, inv); err != nil {
+		return err
+	}
+	return serve(ctx, inv)
 }
 
 func serve(ctx context.Context, inv invocation) error {

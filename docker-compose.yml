@@ -22,5 +22,22 @@ services:
       timeout: 3s
       retries: 30
 
+  # The application, built from the Dockerfile. It is behind a profile so that
+  # `make dev` starts only the database. Use it to check the image itself:
+  #   make docker-up
+  app:
+    profiles: [app]
+    build: .
+    environment:
+      # Development mode, for local checks only: dev login is enabled.
+      APP_ENV: development
+      PORT: "8080"
+      DATABASE_URL: postgres://outreach:outreach@db:5432/outreach?sslmode=disable
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   db-data:

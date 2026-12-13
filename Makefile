@@ -53,6 +53,18 @@ bootstrap: migrate ## Create the local organization: make bootstrap ORG="Name" A
 dev: migrate ## Start PostgreSQL, apply migrations, and run the server with settings from .env
 	go run ./cmd/outreach-hq serve
 
+.PHONY: docker-build
+docker-build: ## Build the container image as outreach-hq:dev
+	docker build --tag outreach-hq:dev .
+
+.PHONY: docker-up
+docker-up: ## Build the image and run it with the local PostgreSQL, in development mode
+	docker compose --profile app up --build --detach --wait
+
+.PHONY: docker-down
+docker-down: ## Stop the application container and the local PostgreSQL (data is kept)
+	docker compose --profile app down
+
 .PHONY: test
 test: db-up ## Run all Go tests, including database integration tests
 	TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -race ./...

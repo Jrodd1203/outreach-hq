@@ -1,0 +1,11 @@
+# Keep the build context small, and keep local secrets and data out of images.
+.git
+.github
+.env
+.env.*
+!.env.example
+bin/
+docs/
+*.md
+web/node_modules
+web/dist

@@ -46,6 +46,7 @@ The binary has subcommands:
 
 | Command | Purpose |
 | --- | --- |
+| `outreach-hq start` | Applies pending migrations, then serves. What the container image runs by default, so a single-container deployment needs no separate migration step |
 | `outreach-hq serve` | Runs the API and the worker in one process. The default, and the cheapest deployment |
 | `outreach-hq serve --mode=api` / `--mode=worker` | Runs one half only, if they ever need to scale or fail independently |
 | `outreach-hq migrate` | Applies Goose migrations (embedded in the binary). `serve` never migrates: it logs a warning and `/readyz` returns 503 until the schema is current, so a deployment must run `migrate` before or alongside `serve` |
@@ -59,8 +60,13 @@ Deployment for V0.1: one Railway service built from the repository's Dockerfile 
 Railway PostgreSQL instance. TLS terminates at Railway. Nothing in the code is
 Railway-specific; any host that runs a container and PostgreSQL works.
 
-The container is a multi-stage build: build the SPA, embed it into the Go binary with
-`embed.FS`, copy the binary into a minimal base image.
+The container is a multi-stage build: compile the Go binary, then copy it alone into a
+minimal base image with no shell and a non-root user. Migrations, the API contract, and
+the time zone database are embedded in the binary. Once the frontend exists, a first stage
+will build it and embed it the same way. The image is about 25 MB.
+
+An image run with no configuration behaves as production and refuses to start, naming
+every missing setting.
 
 ## 3. Repository layout
 

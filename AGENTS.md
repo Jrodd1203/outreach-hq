@@ -125,6 +125,8 @@ Available now. When targets change, update this section in the same commit.
 | `make generate-check` | Fail if generated code is stale |
 | `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
 | `make build` | Compile the binary into `bin/` |
+| `make docker-build` | Build the container image as `outreach-hq:dev` |
+| `make docker-up` / `make docker-down` | Run the built image with the local PostgreSQL in development mode, or stop it |
 | `make check` | Everything CI runs: generate-check, lint, test, build |
 
 First-time setup: `cp .env.example .env`. Docker must be running for `dev`, `test`, and `check`.

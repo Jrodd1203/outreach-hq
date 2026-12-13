@@ -140,6 +140,49 @@ func TestServeWarnsWhenMigrationsArePending(t *testing.T) {
 	}
 }
 
+func TestStartMigratesAndThenServes(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stderr := &notifyingBuffer{signal: "http server listening", notify: cancel}
+
+	getenv := envFrom(map[string]string{
+		"APP_ENV":      "test",
+		"APP_BASE_URL": "http://localhost",
+		"PORT":         freePort(t),
+		"DATABASE_URL": dbtest.NewDatabase(t), // empty: nothing applied yet
+	})
+
+	if got := run(ctx, []string{"start"}, getenv, io.Discard, stderr); got != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr: %s", got, stderr.String())
+	}
+	logged := stderr.String()
+	if !strings.Contains(logged, "database migrations complete") || strings.Contains(logged, `"applied":0`) {
+		t.Errorf("start did not apply migrations to an empty database: %s", logged)
+	}
+	// Having migrated, the server must not then complain that it needs to.
+	if strings.Contains(logged, "migrations are pending") {
+		t.Errorf("the server reports pending migrations after start migrated: %s", logged)
+	}
+	if strings.Index(logged, "database migrations complete") > strings.Index(logged, "http server listening") {
+		t.Errorf("the server began listening before migrations finished: %s", logged)
+	}
+}
+
+func TestStartDoesNotServeWhenMigrationFails(t *testing.T) {
+	databaseURL := fmt.Sprintf(
+		"postgres://app:hunter2secret@127.0.0.1:%s/db?sslmode=disable&connect_timeout=2", freePort(t))
+	getenv := envFrom(map[string]string{
+		"APP_ENV": "test", "APP_BASE_URL": "http://localhost", "PORT": freePort(t), "DATABASE_URL": databaseURL,
+	})
+
+	var stderr bytes.Buffer
+	if got := run(context.Background(), []string{"start"}, getenv, io.Discard, &stderr); got != 1 {
+		t.Errorf("exit code = %d, want 1", got)
+	}
+	if strings.Contains(stderr.String(), "http server listening") {
+		t.Errorf("the server started although migration failed: %s", stderr.String())
+	}
+}
+
 func TestServeStopsWhenContextIsCancelled(t *testing.T) {
 	databaseURL := dbtest.NewDatabase(t)
 
