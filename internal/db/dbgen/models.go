@@ -94,11 +94,12 @@ type Session struct {
 }
 
 type User struct {
-	ID          uuid.UUID
-	OidcIssuer  string
-	OidcSubject string
-	Email       string
-	DisplayName string
-	CreatedAt   time.Time
-	LastLoginAt *time.Time
+	ID            uuid.UUID
+	OidcIssuer    string
+	OidcSubject   string
+	Email         string
+	DisplayName   string
+	CreatedAt     time.Time
+	LastLoginAt   *time.Time
+	EmailVerified bool
 }

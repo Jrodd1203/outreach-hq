@@ -12,6 +12,7 @@ import (
 const (
 	invitationInvalidDetail = "This invitation cannot be used. It may have expired, been cancelled, or already been accepted."
 	membershipDeactivated   = "Your membership has been deactivated. Ask a chair or admin to reactivate it."
+	invitationWrongAddress  = "This invitation was sent to a different email address than the one you signed in with. Sign in with that address, or ask for an invitation to this one."
 )
 
 // problem builds the body of an error response declared in the contract.
@@ -63,6 +64,11 @@ func (s *Server) AcceptInvitation(ctx context.Context, request apigen.AcceptInvi
 		return apigen.AcceptInvitation404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: apigen.NotFoundApplicationProblemPlusJSONResponse(
 				problem(http.StatusNotFound, invitationInvalidDetail)),
+		}, nil
+	case errors.Is(err, campaign.ErrInvitationEmailMismatch):
+		return apigen.AcceptInvitation403ApplicationProblemPlusJSONResponse{
+			ForbiddenApplicationProblemPlusJSONResponse: apigen.ForbiddenApplicationProblemPlusJSONResponse(
+				problem(http.StatusForbidden, invitationWrongAddress)),
 		}, nil
 	case errors.Is(err, campaign.ErrMembershipDeactivated):
 		return apigen.AcceptInvitation409ApplicationProblemPlusJSONResponse{

@@ -353,3 +353,81 @@ func TestAnInvitationAcceptedTwiceAtOnceIsAcceptedOnce(t *testing.T) {
 		t.Errorf("%d campaign memberships exist, want 1", n)
 	}
 }
+
+// verifiedUser creates a signed-in person whose identity provider has
+// verified their email address.
+func (e env) verifiedUser(t *testing.T, email string) uuid.UUID {
+	t.Helper()
+	return e.scanID(t,
+		`INSERT INTO users (oidc_issuer, oidc_subject, email, display_name, email_verified)
+		 VALUES ('https://issuer.example', $1, $1, $1, true) RETURNING id`, email)
+}
+
+func TestAVerifiedAddressMustMatchTheInvitation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newEnv(t)
+	org, _ := e.bootstrap(t)
+	// The fixture invitation is addressed to invited@example.org.
+	_, inviteToken := e.campaignInvitation(t, org, "lead")
+
+	t.Run("someone else, with a verified address, is refused", func(t *testing.T) {
+		wrongPerson := e.verifiedUser(t, "someone-else@example.org")
+		if err := e.svc.AcceptInvitation(ctx, inviteToken, wrongPerson); !errors.Is(err, campaign.ErrInvitationEmailMismatch) {
+			t.Fatalf("AcceptInvitation() error = %v, want ErrInvitationEmailMismatch", err)
+		}
+		if n := e.count(t, `SELECT count(*) FROM organization_members WHERE user_id = $1`, wrongPerson); n != 0 {
+			t.Error("the wrong person was added to the organization anyway")
+		}
+		if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE action = 'invitation.accept'`); n != 0 {
+			t.Error("a refused acceptance was audited as if it happened")
+		}
+	})
+
+	t.Run("the refusal does not use the invitation up", func(t *testing.T) {
+		if _, err := e.svc.LookupInvitation(ctx, inviteToken); err != nil {
+			t.Fatalf("the invitation is no longer usable: %v", err)
+		}
+	})
+
+	t.Run("the invited person, with a verified address, is accepted", func(t *testing.T) {
+		rightPerson := e.verifiedUser(t, "invited@example.org")
+		if err := e.svc.AcceptInvitation(ctx, inviteToken, rightPerson); err != nil {
+			t.Fatalf("AcceptInvitation() error = %v", err)
+		}
+		if n := e.count(t, `SELECT count(*) FROM campaign_members WHERE user_id = $1`, rightPerson); n != 1 {
+			t.Error("the invited person was not added to the campaign")
+		}
+	})
+}
+
+func TestAnUnverifiedAddressIsNotHeldAgainstTheInvitation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newEnv(t)
+	org, _ := e.bootstrap(t)
+	_, inviteToken := e.campaignInvitation(t, org, "lead")
+
+	// e.user creates an unverified user, as dev login does. Nothing is known
+	// about who really holds their address, so the link alone decides.
+	unverified := e.user(t, "a-different-address@example.org")
+	if err := e.svc.AcceptInvitation(ctx, inviteToken, unverified); err != nil {
+		t.Errorf("AcceptInvitation() error = %v, want nil", err)
+	}
+}
+
+func TestTheAddressCheckAppliesToAdminInvitationsToo(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newEnv(t)
+	// The bootstrap invitation is addressed to admin@example.org.
+	_, inviteToken := e.bootstrap(t)
+
+	stranger := e.verifiedUser(t, "stranger@example.org")
+	if err := e.svc.AcceptInvitation(ctx, inviteToken, stranger); !errors.Is(err, campaign.ErrInvitationEmailMismatch) {
+		t.Fatalf("AcceptInvitation() error = %v, want ErrInvitationEmailMismatch", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM organization_members WHERE is_admin`); n != 0 {
+		t.Error("a stranger holding the bootstrap link became an admin")
+	}
+}

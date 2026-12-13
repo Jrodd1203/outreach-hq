@@ -25,6 +25,12 @@ var (
 	// expired, revoked, and already accepted look the same.
 	ErrInvitationInvalid = errors.New("invitation is not valid")
 
+	// ErrInvitationEmailMismatch means the person's identity provider has
+	// verified their email address, and it is not the address the invitation
+	// was sent to. An invitation link that reaches the wrong person cannot be
+	// used by them.
+	ErrInvitationEmailMismatch = errors.New("invitation was sent to a different email address")
+
 	// ErrInvitationNotFound means the campaign has no invitation with that ID.
 	ErrInvitationNotFound = errors.New("invitation not found")
 
@@ -260,6 +266,10 @@ func (s *Service) LookupInvitation(ctx context.Context, inviteToken string) (Inv
 //
 // An invitation is single-use. Accepting it twice, even at the same moment,
 // succeeds once and returns ErrInvitationInvalid the other time.
+//
+// If the user's email address has been verified by their identity provider,
+// it must be the address the invitation was sent to, or the result is
+// ErrInvitationEmailMismatch and the invitation stays usable.
 func (s *Service) AcceptInvitation(ctx context.Context, inviteToken string, userID uuid.UUID) error {
 	if !token.WellFormed(inviteToken) {
 		return ErrInvitationInvalid
@@ -277,6 +287,12 @@ func (s *Service) AcceptInvitation(ctx context.Context, inviteToken string, user
 		user, err := q.GetUser(ctx, userID)
 		if err != nil {
 			return fmt.Errorf("load accepting user: %w", err)
+		}
+		// Only a verified address can be held against the invitation. Where
+		// the provider has not verified it, possession of the single-use
+		// link is the only proof there is.
+		if user.EmailVerified && user.Email != inv.Email {
+			return ErrInvitationEmailMismatch
 		}
 
 		if err := joinOrganization(ctx, q, inv.OrganizationID, userID, inv.GrantsAdmin); err != nil {

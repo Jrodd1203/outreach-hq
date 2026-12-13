@@ -14,7 +14,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (oidc_issuer, oidc_subject, email, display_name)
 VALUES ($1, $2, $3, $4)
-RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at, email_verified
 `
 
 type CreateUserParams struct {
@@ -40,12 +40,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailVerified,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at, email_verified FROM users
 WHERE id = $1
 `
 
@@ -60,12 +61,13 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailVerified,
 	)
 	return i, err
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at FROM users
+SELECT id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at, email_verified FROM users
 WHERE oidc_issuer = $1 AND oidc_subject = $2
 `
 
@@ -86,6 +88,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.EmailVerified,
 	)
 	return i, err
 }
@@ -99,4 +102,47 @@ WHERE id = $1
 func (q *Queries) RecordUserLogin(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, recordUserLogin, id)
 	return err
+}
+
+const upsertUserOnSignIn = `-- name: UpsertUserOnSignIn :one
+INSERT INTO users (oidc_issuer, oidc_subject, email, display_name, email_verified)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE
+SET email = EXCLUDED.email,
+    display_name = EXCLUDED.display_name,
+    email_verified = EXCLUDED.email_verified
+RETURNING id, oidc_issuer, oidc_subject, email, display_name, created_at, last_login_at, email_verified
+`
+
+type UpsertUserOnSignInParams struct {
+	OidcIssuer    string
+	OidcSubject   string
+	Email         string
+	DisplayName   string
+	EmailVerified bool
+}
+
+// Creates the user on their first sign-in and refreshes what the identity
+// provider says about them on every later one. The person is matched on
+// (issuer, subject) only: an email address can change hands, a subject cannot.
+func (q *Queries) UpsertUserOnSignIn(ctx context.Context, arg UpsertUserOnSignInParams) (User, error) {
+	row := q.db.QueryRow(ctx, upsertUserOnSignIn,
+		arg.OidcIssuer,
+		arg.OidcSubject,
+		arg.Email,
+		arg.DisplayName,
+		arg.EmailVerified,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OidcIssuer,
+		&i.OidcSubject,
+		&i.Email,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+		&i.EmailVerified,
+	)
+	return i, err
 }

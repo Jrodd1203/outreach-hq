@@ -71,6 +71,7 @@ by group when implementing.
 | --- | --- |
 | `00001_identity_and_tenancy.sql` | Section 3.1 |
 | `00002_campaigns_and_people.sql` | Section 3.2, and `audit_logs` with its trigger from section 3.5 |
+| `00003_user_email_verified.sql` | `users.email_verified` in section 3.1 |
 
 Sections 3.3 and 3.4, and the rest of 3.5, were reviewed by hand during planning but have
 not yet been run against a PostgreSQL server. As each becomes a migration, fix any error
@@ -91,6 +92,7 @@ CREATE TABLE users (
     oidc_issuer   text NOT NULL,
     oidc_subject  text NOT NULL,
     email         text NOT NULL CHECK (email = lower(email)),   -- display and invitation hint only
+    email_verified boolean NOT NULL DEFAULT false,              -- what the provider said at the last sign-in
     display_name  text NOT NULL,
     created_at    timestamptz NOT NULL DEFAULT now(),
     last_login_at timestamptz,

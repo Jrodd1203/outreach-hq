@@ -92,6 +92,9 @@ Google is suggested for GDG USF: every member has a Google account, basic sign-i
 need no verification, and Google's issuer works with standard OIDC discovery. The mailbox
 connection stays Microsoft. No password storage, no account linking, no second provider.
 Depends on Q-03.
+Signing in creates a user with no memberships; only accepting an invitation grants
+anything. A chair must therefore invite the address the person signs in with: when the
+provider has verified a user's address, it has to match the invitation's.
 
 **P-06 — Server-side sessions in PostgreSQL with an opaque cookie; the SPA is embedded in the Go binary and served from the same origin.**
 Same origin means no CORS configuration at all. CSRF is handled by `SameSite=Lax` cookies

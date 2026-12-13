@@ -197,3 +197,37 @@ func TestOversizedBodiesAreRefused(t *testing.T) {
 	}
 	decodeProblem(t, rec)
 }
+
+func TestAcceptInvitationRefusesAVerifiedAddressThatDoesNotMatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	a := newApp(t, nil)
+	inviteToken := a.bootstrapToken(t) // addressed to admin@example.org
+
+	// Someone whose provider has verified a different address.
+	cookie := a.signIn(t, "stranger@example.org")
+	if _, err := a.pool.Exec(ctx, `UPDATE users SET email_verified = true WHERE email = 'stranger@example.org'`); err != nil {
+		t.Fatalf("mark user verified: %v", err)
+	}
+
+	rec := a.do(t, http.MethodPost, "/api/v1/invitations/accept", tokenBody(inviteToken), nil, cookie)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusForbidden, rec.Body.String())
+	}
+	problem := decodeProblem(t, rec)
+	if problem.Detail == nil || !strings.Contains(*problem.Detail, "different email address") {
+		t.Errorf("detail = %v, want it to explain the mismatch", problem.Detail)
+	}
+	// The response must not disclose which address the invitation was for.
+	if strings.Contains(rec.Body.String(), "admin@example.org") {
+		t.Errorf("the refusal reveals the invited address: %s", rec.Body.String())
+	}
+
+	me := decode[apigen.Me](t, a.do(t, http.MethodGet, "/api/v1/me", "", nil, cookie))
+	if me.Organization != nil {
+		t.Error("the stranger joined the organization despite the refusal")
+	}
+	if rec := a.do(t, http.MethodPost, "/api/v1/invitations/lookup", tokenBody(inviteToken), nil); rec.Code != http.StatusOK {
+		t.Errorf("the refusal used the invitation up: lookup status = %d", rec.Code)
+	}
+}

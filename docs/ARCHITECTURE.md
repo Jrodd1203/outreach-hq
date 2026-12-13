@@ -313,12 +313,18 @@ Standard OIDC authorization code flow with PKCE, `state`, and `nonce`, against o
 configured issuer (P-05), using `coreos/go-oidc` for discovery and ID token verification.
 
 - A user is identified by `(issuer, subject)`. Email is a display attribute and an
-  invitation hint, never the identity key.
-- Signing in without a membership and without an invitation creates nothing and shows a
-  "no access" page.
-- Accepting an invitation requires the single-use token from the link plus a completed
-  sign-in. When the provider asserts a verified email, it must match the invited address.
-  (The email check arrives with OpenID Connect sign-in; dev login has no verified email.)
+  invitation hint, never the identity key. Two accounts that share an address are two users.
+- Signing in creates the user on first use and refreshes their email, name, and
+  verification status on every later one. It grants nothing: a new user belongs to no
+  organization and no campaign, and every route that returns data needs a membership.
+  (The original plan was to create no user without an invitation. Creating one is simpler
+  and exposes nothing, because a user with no memberships can reach only their own empty
+  profile and the invitation acceptance endpoint.)
+- Joining anything requires accepting an invitation: the single-use token from the link,
+  presented by a signed-in user. If the provider has verified the user's email address, it
+  must be the address the invitation was sent to, or acceptance is refused and the
+  invitation stays usable. Where the provider has not verified the address, as with dev
+  login, possession of the link is the only proof there is.
 - In development only (`APP_ENV=development`), a dev login endpoint signs in as any
   seeded user so the demo works without an identity provider. The route is not registered
   in other environments, and startup fails if it is somehow enabled in production.
