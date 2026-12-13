@@ -7,6 +7,7 @@ package dbgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -129,4 +130,151 @@ func (q *Queries) ListActiveCampaignMemberships(ctx context.Context, userID uuid
 		return nil, err
 	}
 	return items, nil
+}
+
+const listCampaignMemberAliases = `-- name: ListCampaignMemberAliases :many
+SELECT a.id, a.user_id, a.address
+FROM email_aliases a
+JOIN campaign_members cm
+  ON cm.organization_id = a.organization_id AND cm.user_id = a.user_id
+WHERE cm.campaign_id = $1
+ORDER BY a.address
+`
+
+type ListCampaignMemberAliasesRow struct {
+	ID      uuid.UUID
+	UserID  uuid.UUID
+	Address string
+}
+
+// The sender addresses registered to a campaign's members.
+func (q *Queries) ListCampaignMemberAliases(ctx context.Context, campaignID uuid.UUID) ([]ListCampaignMemberAliasesRow, error) {
+	rows, err := q.db.Query(ctx, listCampaignMemberAliases, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCampaignMemberAliasesRow{}
+	for rows.Next() {
+		var i ListCampaignMemberAliasesRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.Address); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCampaignMembers = `-- name: ListCampaignMembers :many
+SELECT cm.user_id,
+       u.display_name,
+       u.email,
+       cm.role,
+       cm.joined_at,
+       cm.deactivated_at,
+       (cm.deactivated_at IS NULL AND om.deactivated_at IS NULL)::boolean AS active
+FROM campaign_members cm
+JOIN users u ON u.id = cm.user_id
+JOIN organization_members om
+  ON om.organization_id = cm.organization_id AND om.user_id = cm.user_id
+WHERE cm.campaign_id = $1
+ORDER BY active DESC, cm.role, lower(u.display_name), cm.user_id
+`
+
+type ListCampaignMembersRow struct {
+	UserID        uuid.UUID
+	DisplayName   string
+	Email         string
+	Role          string
+	JoinedAt      time.Time
+	DeactivatedAt *time.Time
+	Active        bool
+}
+
+// Everyone who has ever been a member of a campaign: active members first,
+// chairs before leads, then by name. "active" needs both the campaign
+// membership and the organization membership to be in force.
+func (q *Queries) ListCampaignMembers(ctx context.Context, campaignID uuid.UUID) ([]ListCampaignMembersRow, error) {
+	rows, err := q.db.Query(ctx, listCampaignMembers, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCampaignMembersRow{}
+	for rows.Next() {
+		var i ListCampaignMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Email,
+			&i.Role,
+			&i.JoinedAt,
+			&i.DeactivatedAt,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCampaignMember = `-- name: LockCampaignMember :one
+SELECT cm.role,
+       cm.deactivated_at,
+       (om.deactivated_at IS NULL)::boolean AS organization_active
+FROM campaign_members cm
+JOIN organization_members om
+  ON om.organization_id = cm.organization_id AND om.user_id = cm.user_id
+WHERE cm.campaign_id = $1 AND cm.user_id = $2
+FOR UPDATE OF cm
+`
+
+type LockCampaignMemberParams struct {
+	CampaignID uuid.UUID
+	UserID     uuid.UUID
+}
+
+type LockCampaignMemberRow struct {
+	Role               string
+	DeactivatedAt      *time.Time
+	OrganizationActive bool
+}
+
+// Locks one membership, together with whether the person is still active in
+// the organization, so a change is decided on what is true right now.
+func (q *Queries) LockCampaignMember(ctx context.Context, arg LockCampaignMemberParams) (LockCampaignMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockCampaignMember, arg.CampaignID, arg.UserID)
+	var i LockCampaignMemberRow
+	err := row.Scan(&i.Role, &i.DeactivatedAt, &i.OrganizationActive)
+	return i, err
+}
+
+const updateCampaignMember = `-- name: UpdateCampaignMember :exec
+UPDATE campaign_members
+SET role = $3, deactivated_at = $4
+WHERE campaign_id = $1 AND user_id = $2
+`
+
+type UpdateCampaignMemberParams struct {
+	CampaignID    uuid.UUID
+	UserID        uuid.UUID
+	Role          string
+	DeactivatedAt *time.Time
+}
+
+func (q *Queries) UpdateCampaignMember(ctx context.Context, arg UpdateCampaignMemberParams) error {
+	_, err := q.db.Exec(ctx, updateCampaignMember,
+		arg.CampaignID,
+		arg.UserID,
+		arg.Role,
+		arg.DeactivatedAt,
+	)
+	return err
 }

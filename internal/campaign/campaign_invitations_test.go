@@ -11,6 +11,11 @@ import (
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 )
 
+// manager describes user managing campaignID as a chair.
+func manager(user, org, campaignID uuid.UUID) campaign.Manager {
+	return campaign.Manager{UserID: user, OrganizationID: org, CampaignID: campaignID}
+}
+
 // chairOf creates a campaign and a chair for it, and returns both with the organization.
 func (e env) chairOf(t *testing.T) (org, campaignID, chair uuid.UUID) {
 	t.Helper()
@@ -32,7 +37,7 @@ func TestInviteToCampaign(t *testing.T) {
 	e := newEnv(t)
 	org, campaignID, chair := e.chairOf(t)
 
-	invitation, err := e.svc.InviteToCampaign(ctx, chair, org, campaignID, "  New.Lead@Example.org ", "lead")
+	invitation, err := e.svc.InviteToCampaign(ctx, manager(chair, org, campaignID), "  New.Lead@Example.org ", "lead")
 	if err != nil {
 		t.Fatalf("InviteToCampaign() error = %v", err)
 	}
@@ -83,7 +88,7 @@ func TestInviteToCampaign(t *testing.T) {
 			{"", "owner", "email,role"},
 		}
 		for _, tt := range tests {
-			_, err := e.svc.InviteToCampaign(ctx, chair, org, campaignID, tt.email, tt.role)
+			_, err := e.svc.InviteToCampaign(ctx, manager(chair, org, campaignID), tt.email, tt.role)
 			var invalid *campaign.ValidationError
 			if !errors.As(err, &invalid) {
 				t.Errorf("InviteToCampaign(%q, %q) error = %v, want a ValidationError", tt.email, tt.role, err)
@@ -111,7 +116,7 @@ func TestListCampaignInvitationsShowsEachStatus(t *testing.T) {
 
 	invite := func(email string) campaign.Invitation {
 		t.Helper()
-		invitation, err := e.svc.InviteToCampaign(ctx, chair, org, campaignID, email, "lead")
+		invitation, err := e.svc.InviteToCampaign(ctx, manager(chair, org, campaignID), email, "lead")
 		if err != nil {
 			t.Fatalf("InviteToCampaign(%s) error = %v", email, err)
 		}
@@ -123,7 +128,7 @@ func TestListCampaignInvitationsShowsEachStatus(t *testing.T) {
 		t.Fatalf("AcceptInvitation() error = %v", err)
 	}
 	revoked := invite("revoked@example.org")
-	if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, revoked.ID); err != nil {
+	if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), revoked.ID); err != nil {
 		t.Fatalf("RevokeCampaignInvitation() error = %v", err)
 	}
 	expired := invite("expired@example.org")
@@ -134,7 +139,7 @@ func TestListCampaignInvitationsShowsEachStatus(t *testing.T) {
 	otherCampaign := e.scanID(t,
 		`INSERT INTO campaigns (organization_id, name, timezone, starts_on)
 		 VALUES ($1, 'Other Campaign', 'UTC', '2026-09-01') RETURNING id`, org)
-	if _, err := e.svc.InviteToCampaign(ctx, chair, org, otherCampaign, "elsewhere@example.org", "lead"); err != nil {
+	if _, err := e.svc.InviteToCampaign(ctx, manager(chair, org, otherCampaign), "elsewhere@example.org", "lead"); err != nil {
 		t.Fatalf("InviteToCampaign(other campaign) error = %v", err)
 	}
 
@@ -197,11 +202,11 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 	e := newEnv(t)
 	org, campaignID, chair := e.chairOf(t)
 
-	invitation, err := e.svc.InviteToCampaign(ctx, chair, org, campaignID, "lead@example.org", "lead")
+	invitation, err := e.svc.InviteToCampaign(ctx, manager(chair, org, campaignID), "lead@example.org", "lead")
 	if err != nil {
 		t.Fatalf("InviteToCampaign() error = %v", err)
 	}
-	if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, invitation.ID); err != nil {
+	if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), invitation.ID); err != nil {
 		t.Fatalf("RevokeCampaignInvitation() error = %v", err)
 	}
 
@@ -215,7 +220,7 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 	})
 
 	t.Run("revoking again succeeds and is audited only once", func(t *testing.T) {
-		if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, invitation.ID); err != nil {
+		if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), invitation.ID); err != nil {
 			t.Errorf("second RevokeCampaignInvitation() error = %v, want nil", err)
 		}
 		if n := e.count(t, `SELECT count(*) FROM audit_logs WHERE action = 'invitation.revoke'`); n != 1 {
@@ -224,7 +229,7 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 	})
 
 	t.Run("an unknown invitation is not found", func(t *testing.T) {
-		if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, uuid.New()); !errors.Is(err, campaign.ErrInvitationNotFound) {
+		if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), uuid.New()); !errors.Is(err, campaign.ErrInvitationNotFound) {
 			t.Errorf("RevokeCampaignInvitation(unknown) error = %v, want ErrInvitationNotFound", err)
 		}
 	})
@@ -233,12 +238,12 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 		otherCampaign := e.scanID(t,
 			`INSERT INTO campaigns (organization_id, name, timezone, starts_on)
 			 VALUES ($1, 'Other Campaign', 'UTC', '2026-09-01') RETURNING id`, org)
-		other, err := e.svc.InviteToCampaign(ctx, chair, org, otherCampaign, "elsewhere@example.org", "lead")
+		other, err := e.svc.InviteToCampaign(ctx, manager(chair, org, otherCampaign), "elsewhere@example.org", "lead")
 		if err != nil {
 			t.Fatalf("InviteToCampaign(other campaign) error = %v", err)
 		}
 
-		if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, other.ID); !errors.Is(err, campaign.ErrInvitationNotFound) {
+		if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), other.ID); !errors.Is(err, campaign.ErrInvitationNotFound) {
 			t.Fatalf("RevokeCampaignInvitation(other campaign's invitation) error = %v, want ErrInvitationNotFound", err)
 		}
 		if _, err := e.svc.LookupInvitation(ctx, other.Token); err != nil {
@@ -248,13 +253,13 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 
 	t.Run("the bootstrap invitation cannot be revoked through a campaign", func(t *testing.T) {
 		bootstrapID := e.scanID(t, `SELECT id FROM invitations WHERE campaign_id IS NULL LIMIT 1`)
-		if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, bootstrapID); !errors.Is(err, campaign.ErrInvitationNotFound) {
+		if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), bootstrapID); !errors.Is(err, campaign.ErrInvitationNotFound) {
 			t.Errorf("RevokeCampaignInvitation(organization invitation) error = %v, want ErrInvitationNotFound", err)
 		}
 	})
 
 	t.Run("an accepted invitation cannot be revoked", func(t *testing.T) {
-		used, err := e.svc.InviteToCampaign(ctx, chair, org, campaignID, "joined@example.org", "lead")
+		used, err := e.svc.InviteToCampaign(ctx, manager(chair, org, campaignID), "joined@example.org", "lead")
 		if err != nil {
 			t.Fatalf("InviteToCampaign() error = %v", err)
 		}
@@ -263,7 +268,7 @@ func TestRevokeCampaignInvitation(t *testing.T) {
 			t.Fatalf("AcceptInvitation() error = %v", err)
 		}
 
-		if err := e.svc.RevokeCampaignInvitation(ctx, chair, org, campaignID, used.ID); !errors.Is(err, campaign.ErrInvitationAccepted) {
+		if err := e.svc.RevokeCampaignInvitation(ctx, manager(chair, org, campaignID), used.ID); !errors.Is(err, campaign.ErrInvitationAccepted) {
 			t.Fatalf("RevokeCampaignInvitation(accepted) error = %v, want ErrInvitationAccepted", err)
 		}
 		if n := e.count(t, `SELECT count(*) FROM campaign_members WHERE user_id = $1 AND deactivated_at IS NULL`, joined); n != 1 {

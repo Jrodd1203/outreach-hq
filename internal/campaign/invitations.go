@@ -82,10 +82,8 @@ func InvitationLink(baseURL, inviteToken string) string {
 	return baseURL + "/invite#token=" + inviteToken
 }
 
-// InviteToCampaign creates an invitation for email to join campaignID with
-// role, on behalf of actorID. The caller must already have established that
-// actorID may manage the campaign, and that it belongs to organizationID.
-func (s *Service) InviteToCampaign(ctx context.Context, actorID, organizationID, campaignID uuid.UUID, email, role string) (Invitation, error) {
+// InviteToCampaign creates an invitation for email to join m's campaign with role.
+func (s *Service) InviteToCampaign(ctx context.Context, m Manager, email, role string) (Invitation, error) {
 	var fields []FieldError
 	email, err := mail.NormalizeAddress(email)
 	if err != nil {
@@ -102,11 +100,11 @@ func (s *Service) InviteToCampaign(ctx context.Context, actorID, organizationID,
 	err = db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
 		var err error
 		created, err = s.createInvitation(ctx, q, newInvitation{
-			organizationID: organizationID,
-			campaignID:     &campaignID,
+			organizationID: m.OrganizationID,
+			campaignID:     &m.CampaignID,
 			campaignRole:   &role,
 			email:          email,
-			invitedBy:      &actorID,
+			invitedBy:      &m.UserID,
 		})
 		return err
 	})
@@ -142,17 +140,17 @@ func (s *Service) ListCampaignInvitations(ctx context.Context, campaignID uuid.U
 	return invitations, nil
 }
 
-// RevokeCampaignInvitation cancels an invitation to campaignID so its link
+// RevokeCampaignInvitation cancels an invitation to m's campaign so its link
 // stops working. Revoking one that is already revoked is not an error.
 //
 // It returns ErrInvitationNotFound if the campaign has no such invitation,
 // including when the ID belongs to another campaign, and ErrInvitationAccepted
 // if the invitation has already been used.
-func (s *Service) RevokeCampaignInvitation(ctx context.Context, actorID, organizationID, campaignID, invitationID uuid.UUID) error {
+func (s *Service) RevokeCampaignInvitation(ctx context.Context, m Manager, invitationID uuid.UUID) error {
 	return db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
 		inv, err := q.LockCampaignInvitation(ctx, dbgen.LockCampaignInvitationParams{
 			ID:         invitationID,
-			CampaignID: uuid.NullUUID{UUID: campaignID, Valid: true},
+			CampaignID: uuid.NullUUID{UUID: m.CampaignID, Valid: true},
 		})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -169,9 +167,9 @@ func (s *Service) RevokeCampaignInvitation(ctx context.Context, actorID, organiz
 			return fmt.Errorf("revoke invitation: %w", err)
 		}
 		return audit.Record(ctx, q, audit.Entry{
-			OrganizationID: organizationID,
-			CampaignID:     &campaignID,
-			ActorUserID:    &actorID,
+			OrganizationID: m.OrganizationID,
+			CampaignID:     &m.CampaignID,
+			ActorUserID:    &m.UserID,
 			Action:         "invitation.revoke",
 			EntityType:     "invitation",
 			EntityID:       inv.ID.String(),

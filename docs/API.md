@@ -13,8 +13,8 @@ In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
 `POST /api/v1/invitations/accept`, `GET` and `POST /api/v1/campaigns`,
 `GET /api/v1/campaigns/{campaign_id}`, `GET` and `POST …/invitations`,
-`DELETE …/invitations/{invitation_id}`, the `sessionCookie` security scheme, and the
-shared `Problem` error schema and error responses.
+`DELETE …/invitations/{invitation_id}`, `GET …/members`, `PATCH …/members/{user_id}`, the
+`sessionCookie` security scheme, and the shared `Problem` error schema and error responses.
 
 `POST /auth/dev-login` is deliberately **not** in the contract. It exists only when the
 server runs with `APP_ENV=development`, takes `{"email": "...", "display_name": "..."}`,
@@ -144,9 +144,8 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 
 | Method and path | Role | Purpose |
 | --- | --- | --- |
-| `GET …/members` | Lead | Leads receive `user_id`, `display_name`, `role`. Chairs also receive email, status, aliases, join and deactivation dates |
-| `PATCH …/members/{user_id}` | Chair | Change role, deactivate, reactivate |
-| `GET …/members/{user_id}/aliases` | Chair | List aliases |
+| `GET …/members` | Lead | Leads receive the active members as `user_id`, `display_name`, `role`. Chairs and admins receive everyone who has ever been a member, each with a `details` object: email, active, join and deactivation times, aliases |
+| `PATCH …/members/{user_id}` | Chair | `{role?, active?}`. Change role, deactivate, reactivate. A chair cannot change their own membership (409). Someone deactivated in the organization cannot be reactivated here (409). Not a member of this campaign: 404 |
 | `POST …/members/{user_id}/aliases` | Chair | Add an alias. 409 if the address belongs to another member. Triggers a classification recompute |
 | `DELETE …/members/{user_id}/aliases/{alias_id}` | Chair | Remove an alias. Existing attribution is kept |
 | `GET …/invitations` | Chair | Every invitation for the campaign, newest first, each with a status: pending, accepted, expired, or revoked. Returned whole, not paginated: a campaign has tens of these at most |

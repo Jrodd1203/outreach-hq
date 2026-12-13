@@ -5,8 +5,20 @@ package campaign
 import (
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Manager is who is making a change within a campaign. The caller has already
+// established that this user may manage the campaign; this package does not
+// check permissions again, it records who acted and applies the change.
+type Manager struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	CampaignID     uuid.UUID
+	// Admin is true for an organization admin, as opposed to a chair.
+	Admin bool
+}
 
 // Service implements the package's operations on top of the database.
 type Service struct {

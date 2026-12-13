@@ -24,6 +24,8 @@ type org struct {
 	campaignA, campaignB uuid.UUID
 	// invitationA is a pending invitation to campaign A.
 	invitationA uuid.UUID
+	// User IDs of some of the people below.
+	chairAID, leadAID, leadBID uuid.UUID
 	// Session cookies, by who they belong to.
 	admin        *http.Cookie // organization admin, member of no campaign
 	chairA       *http.Cookie // chair of campaign A
@@ -89,6 +91,16 @@ func newOrg(t *testing.T) org {
 	o.leadA = person("lead-a@example.org", true, false, o.campaignA, "lead")
 	o.leadB = person("lead-b@example.org", true, false, o.campaignB, "lead")
 	o.outsider = person("outsider@example.org", false, false, uuid.Nil, "")
+
+	for email, id := range map[string]*uuid.UUID{
+		"chair-a@example.org": &o.chairAID,
+		"lead-a@example.org":  &o.leadAID,
+		"lead-b@example.org":  &o.leadBID,
+	} {
+		if err := o.pool.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, email).Scan(id); err != nil {
+			t.Fatalf("look up %s: %v", email, err)
+		}
+	}
 
 	o.removedLeadA = person("removed-lead-a@example.org", true, false, o.campaignA, "lead")
 	o.formerMember = person("former-member@example.org", true, false, o.campaignA, "chair")
@@ -183,6 +195,9 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"GET /api/v1/campaigns/{campaign_id}/invitations":                    campaignChair,
 		"POST /api/v1/campaigns/{campaign_id}/invitations":                   campaignChair,
 		"DELETE /api/v1/campaigns/{campaign_id}/invitations/{invitation_id}": campaignChair,
+
+		"GET /api/v1/campaigns/{campaign_id}/members":             campaignLead,
+		"PATCH /api/v1/campaigns/{campaign_id}/members/{user_id}": campaignChair,
 	}
 
 	o := newOrg(t)
@@ -191,6 +206,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 	fill := strings.NewReplacer(
 		"{campaign_id}", o.campaignA.String(),
 		"{invitation_id}", o.invitationA.String(),
+		"{user_id}", o.leadAID.String(),
 	)
 	router, ok := o.handler.(chi.Routes)
 	if !ok {

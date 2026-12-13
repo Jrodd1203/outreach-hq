@@ -342,6 +342,83 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/campaigns/{campaign_id}/members:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: listCampaignMembers
+      tags: [campaigns]
+      summary: Members of a campaign
+      description: |
+        Any member of the campaign. What comes back depends on who asks.
+
+        A lead gets the active members by name and role, and nothing else:
+        `details` is absent. A chair or admin gets everyone who has ever been
+        a member, including people who were deactivated, each with `details`.
+      responses:
+        "200":
+          description: The campaign's members. Active members first, chairs before leads.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CampaignMember"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/campaigns/{campaign_id}/members/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateCampaignMember
+      tags: [campaigns]
+      summary: Change a member's role, or deactivate or reactivate them
+      description: |
+        Chairs only. Deactivating a member removes their access to the
+        campaign immediately and keeps everything they did.
+
+        A chair cannot change their own membership; another chair or an admin
+        must. Someone deactivated in the organization cannot be reactivated
+        here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignMemberChange"
+      responses:
+        "200":
+          description: The member as they now are.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -531,6 +608,63 @@ components:
           type: string
           format: date
           nullable: true
+
+    CampaignMember:
+      type: object
+      required: [user_id, display_name, role]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        role:
+          $ref: "#/components/schemas/CampaignRole"
+        details:
+          $ref: "#/components/schemas/CampaignMemberDetails"
+
+    CampaignMemberDetails:
+      type: object
+      description: Present only when a chair or admin asks.
+      required: [email, active, joined_at, deactivated_at, aliases]
+      properties:
+        email:
+          type: string
+        active:
+          type: boolean
+          description: False if deactivated in the campaign or in the organization.
+        joined_at:
+          type: string
+          format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the campaign membership was deactivated.
+        aliases:
+          type: array
+          description: Sender addresses that outreach is attributed to this member by.
+          items:
+            $ref: "#/components/schemas/EmailAlias"
+
+    EmailAlias:
+      type: object
+      required: [id, address]
+      properties:
+        id:
+          type: string
+          format: uuid
+        address:
+          type: string
+
+    CampaignMemberChange:
+      type: object
+      description: Fields that are left out are not changed.
+      properties:
+        role:
+          $ref: "#/components/schemas/CampaignRole"
+        active:
+          type: boolean
 
     NewCampaignInvitation:
       type: object

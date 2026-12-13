@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
 )
@@ -20,6 +21,17 @@ func mustCampaignActor(ctx context.Context) (actor, error) {
 		return actor{}, errors.New("campaign handler reached without campaign access")
 	}
 	return caller, nil
+}
+
+// manager describes the caller to the campaign service. It is only meaningful
+// for a caller that came from mustCampaignActor.
+func (a actor) manager() campaign.Manager {
+	return campaign.Manager{
+		UserID:         a.UserID,
+		OrganizationID: a.OrganizationID,
+		CampaignID:     a.Campaign.CampaignID,
+		Admin:          a.Campaign.Level == auth.LevelAdmin,
+	}
 }
 
 // ListCampaignInvitations returns the campaign's invitations.
@@ -50,9 +62,7 @@ func (s *Server) CreateCampaignInvitation(ctx context.Context, request apigen.Cr
 		return nil, err
 	}
 
-	created, err := s.campaigns.InviteToCampaign(ctx,
-		caller.UserID, caller.OrganizationID, caller.Campaign.CampaignID,
-		request.Body.Email, string(request.Body.Role))
+	created, err := s.campaigns.InviteToCampaign(ctx, caller.manager(), request.Body.Email, string(request.Body.Role))
 	var invalid *campaign.ValidationError
 	if errors.As(err, &invalid) {
 		return apigen.CreateCampaignInvitation422ApplicationProblemPlusJSONResponse{
@@ -87,8 +97,7 @@ func (s *Server) RevokeCampaignInvitation(ctx context.Context, request apigen.Re
 		return nil, err
 	}
 
-	err = s.campaigns.RevokeCampaignInvitation(ctx,
-		caller.UserID, caller.OrganizationID, caller.Campaign.CampaignID, request.InvitationId)
+	err = s.campaigns.RevokeCampaignInvitation(ctx, caller.manager(), request.InvitationId)
 	switch {
 	case errors.Is(err, campaign.ErrInvitationNotFound):
 		return apigen.RevokeCampaignInvitation404ApplicationProblemPlusJSONResponse{
