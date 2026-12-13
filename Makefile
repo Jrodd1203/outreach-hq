@@ -13,6 +13,8 @@ endif
 # sqlc is pinned here and run through `go run`, so nobody installs it and
 # everyone generates identical code. The first run compiles it (about 30 seconds).
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+APIGEN := internal/httpapi/apigen/api.gen.go
 
 DB_PORT ?= 54320
 TEST_DATABASE_URL ?= postgres://outreach:outreach@localhost:$(DB_PORT)/outreach_test?sslmode=disable
@@ -56,12 +58,16 @@ test-unit: ## Run Go tests without a database (integration tests are skipped)
 	TEST_DATABASE_URL= go test -race ./...
 
 .PHONY: generate
-generate: ## Regenerate Go code from the SQL in db/queries
+generate: ## Regenerate Go code from db/queries (sqlc) and api/openapi.yaml (oapi-codegen)
 	$(SQLC) generate
+	$(OAPI_CODEGEN) -config api/oapi-codegen.yaml -o $(APIGEN) api/openapi.yaml
 
 .PHONY: generate-check
-generate-check: ## Fail if generated code is out of date with db/queries or db/migrations
-	@$(SQLC) diff || { echo "Generated code is stale. Run: make generate"; exit 1; }
+generate-check: ## Fail if generated code is out of date with its SQL or OpenAPI source
+	@$(SQLC) diff || { echo "Generated database code is stale. Run: make generate"; exit 1; }
+	@tmp="$$(mktemp)"; trap 'rm -f "$$tmp"' EXIT; \
+	$(OAPI_CODEGEN) -config api/oapi-codegen.yaml -o "$$tmp" api/openapi.yaml && \
+	cmp -s "$$tmp" $(APIGEN) || { echo "Generated API code is stale. Run: make generate"; exit 1; }
 
 .PHONY: lint
 lint: ## Check formatting and run go vet

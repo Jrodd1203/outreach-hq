@@ -1,0 +1,111 @@
+openapi: 3.0.3
+info:
+  title: outreach-hq API
+  version: 0.1.0
+  description: |
+    HTTP API for the outreach tracker.
+
+    This file is the contract. Change it first, run `make generate`, then
+    implement. Conventions and the authorization matrix are in docs/API.md.
+  license:
+    name: MIT
+
+tags:
+  - name: operations
+    description: Probes and the API contract itself.
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      tags: [operations]
+      summary: Liveness probe
+      description: Reports that the process is up. Checks no dependencies.
+      responses:
+        "200":
+          description: The process is running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /readyz:
+    get:
+      operationId: getReadyz
+      tags: [operations]
+      summary: Readiness probe
+      description: |
+        Reports whether the process can serve requests: the database is
+        reachable and its schema is current. The reason for a failure is
+        logged, never returned.
+      responses:
+        "200":
+          description: Ready to serve requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: A dependency is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenAPISpec
+      tags: [operations]
+      summary: This document
+      responses:
+        "200":
+          description: The OpenAPI contract.
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready, unavailable]
+
+    Problem:
+      description: An error, in the RFC 9457 problem details format.
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: A URI identifying the kind of problem. `about:blank` when the status code says it all.
+          example: about:blank
+        title:
+          type: string
+          description: A short, human-readable summary that is the same for every occurrence.
+          example: Not Found
+        status:
+          type: integer
+          description: The HTTP status code.
+          example: 404
+        detail:
+          type: string
+          description: An explanation specific to this occurrence. Never contains internal details.
+        errors:
+          type: array
+          description: Per-field messages, present on validation failures.
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string

@@ -2,10 +2,15 @@
 
 Last updated: 2026-12-12 · Status: proposed V0.1 surface, not yet implemented
 
-This document defines the initial REST API. In Phase 1 it is translated into
-`api/openapi.yaml`, which then becomes the source of truth for request and response
-schemas (P-09). After that, this file stays as the overview: conventions, the
-authorization matrix, and the reasoning. Update both in the same change.
+This document describes the planned V0.1 REST API. `api/openapi.yaml` is the contract and
+the source of truth for request and response schemas (P-09). It grows one slice at a time:
+an operation is added to the contract in the same change that implements it, so the
+contract never lists something the server cannot do. This file is the overview: the full
+planned surface, conventions, the authorization matrix, and the reasoning. Update both in
+the same change.
+
+In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`, and the
+shared `Problem` error schema.
 
 Decision references resolve in [DECISIONS.md](DECISIONS.md). Metric names and meanings are
 defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.

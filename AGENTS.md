@@ -74,7 +74,11 @@ and work only within it.
 - Provider cursors and tokens are opaque to everything outside `internal/mail`.
 - Timestamps are UTC `timestamptz`. Reporting periods are resolved in Go from the
   campaign timezone, in one place (`internal/analytics`). Clients never compute them.
-- `api/openapi.yaml` is the contract. Change the spec first, regenerate, then implement.
+- `api/openapi.yaml` is the contract. Change the spec first, run `make generate`, then
+  implement the new method on `httpapi.Server`. Add an operation only in the change that
+  implements it. Never edit `internal/httpapi/apigen` by hand.
+- Errors are RFC 9457 problems written with `writeProblem`. Never put internal error text
+  or the client's own input into a response.
 
 ## Conventions
 
@@ -100,7 +104,7 @@ Available now. When targets change, update this section in the same commit.
 | `make db-reset` | Delete the local database and all its data, then start a fresh one |
 | `make test` | Start PostgreSQL and run all Go tests, including integration tests |
 | `make test-unit` | Run Go tests without a database; integration tests are skipped |
-| `make generate` | Regenerate `internal/db/dbgen` from `db/queries` with sqlc |
+| `make generate` | Regenerate `internal/db/dbgen` (sqlc) and `internal/httpapi/apigen` (oapi-codegen) |
 | `make generate-check` | Fail if generated code is stale |
 | `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
 | `make build` | Compile the binary into `bin/` |

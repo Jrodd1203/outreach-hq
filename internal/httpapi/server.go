@@ -1,5 +1,10 @@
 // Package httpapi is the HTTP layer: routing, middleware, and handlers.
 //
+// The routes and their request and response types are generated from
+// api/openapi.yaml into the apigen package. Server implements the generated
+// interface, so an operation added to the contract does not compile until it
+// has a handler here.
+//
 // Domain packages never import this package.
 package httpapi
 
@@ -12,6 +17,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
 )
 
 const (
@@ -28,16 +35,37 @@ type ReadinessChecker interface {
 	Ready(ctx context.Context) error
 }
 
+// Server holds what handlers need and implements every operation in the contract.
+type Server struct {
+	logger   *slog.Logger
+	database ReadinessChecker
+}
+
+var _ apigen.StrictServerInterface = (*Server)(nil)
+
 // NewRouter builds the application's HTTP handler.
 func NewRouter(logger *slog.Logger, database ReadinessChecker) http.Handler {
+	s := &Server{logger: logger, database: database}
+
 	r := chi.NewRouter()
 	r.Use(requestLogger(logger))
 	r.Use(recoverer(logger))
+	r.Use(noStore)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, http.StatusNotFound, "")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, http.StatusMethodNotAllowed, "")
+	})
 
-	r.Get("/healthz", handleHealthz)
-	r.Get("/readyz", handleReadyz(logger, database))
-
-	return r
+	strict := apigen.NewStrictHandlerWithOptions(s, nil, apigen.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  s.handleRequestError,
+		ResponseErrorHandlerFunc: s.handleResponseError,
+	})
+	return apigen.HandlerWithOptions(strict, apigen.ChiServerOptions{
+		BaseRouter:       r,
+		ErrorHandlerFunc: s.handleRequestError,
+	})
 }
 
 // Serve accepts connections on ln until ctx is cancelled, then shuts down

@@ -1,0 +1,14 @@
+# oapi-codegen turns openapi.yaml into the Go server interface and types in
+# internal/httpapi/apigen. Regenerate with `make generate`.
+#
+# The output path is set in the Makefile, not here, because a path given here
+# cannot be overridden and the stale-code check needs to write elsewhere.
+package: apigen
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+output-options:
+  # Keep schemas that no operation references yet, such as Problem, which the
+  # router uses for errors that belong to no single operation (404, 405, 500).
+  skip-prune: true

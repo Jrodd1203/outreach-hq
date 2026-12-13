@@ -150,6 +150,10 @@ func TestRecovererReturns500AndLogs(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
 	}
+	decodeProblem(t, rec)
+	if strings.Contains(rec.Body.String(), "kaboom") {
+		t.Errorf("response exposed the panic value: %s", rec.Body.String())
+	}
 	out := buf.String()
 	if !strings.Contains(out, "handler panic") || !strings.Contains(out, "kaboom") {
 		t.Errorf("panic was not logged: %s", out)

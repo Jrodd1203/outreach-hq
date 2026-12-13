@@ -35,7 +35,7 @@ still useful for the final weeks and for the post-event handoff.
 | Phase | Title | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | Graph feasibility and blocking decisions | Not started | |
-| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries. Remaining: OpenAPI, sign-in, authorization, bootstrap, invitations, CI, Dockerfile |
+| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries, OpenAPI contract with generated server code and RFC 9457 error responses. Remaining: sign-in, authorization, bootstrap, invitations, CI, Dockerfile |
 | 2 | Ingestion pipeline on the fake provider | Not started | |
 | 3 | Microsoft Graph provider | Blocked on Phase 0 | |
 | 4 | Targets, analytics, corrections | Not started | |

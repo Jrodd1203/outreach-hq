@@ -58,9 +58,19 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 					slog.Any("panic", rec),
 					slog.String("stack", string(debug.Stack())),
 				)
-				w.WriteHeader(http.StatusInternalServerError)
+				writeProblem(w, http.StatusInternalServerError, "")
 			}()
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// noStore forbids caching of every response from this router. API responses
+// are specific to the signed-in user and must never be stored by a browser or
+// a proxy. Static frontend assets will be served outside this middleware.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }

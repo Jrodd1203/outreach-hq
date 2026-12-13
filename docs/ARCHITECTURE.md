@@ -72,6 +72,7 @@ cmd/outreach-hq/        main.go: flag parsing and wiring only
 internal/
   config/               environment parsing and validation
   httpapi/              router, middleware, handlers implementing the generated API interface
+  httpapi/apigen/       oapi-codegen output; never edited by hand
   auth/                 OIDC login, sessions, the authorization policy
   campaign/             organizations, campaigns, members, invitations, aliases
   mail/                 Provider interface and normalized message types
@@ -91,7 +92,7 @@ internal/
 db/
   migrations/           Goose SQL migrations
   queries/              SQL files that sqlc compiles
-api/openapi.yaml        the API contract (source of truth once it exists)
+api/openapi.yaml        the API contract (source of truth), embedded and served at /api/v1/openapi.yaml
 web/                    React app (frontend phase only)
 testdata/               synthetic fixtures; never real correspondence
 docs/
