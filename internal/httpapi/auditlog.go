@@ -43,7 +43,7 @@ func (s *Server) auditPage(ctx context.Context, organizationID uuid.UUID, campai
 		before, err := decodeCursor(*q.cursor)
 		if err != nil {
 			p := problem(http.StatusBadRequest, "The cursor is not one this server issued.")
-			return apigen.AuditLogPage{}, &p, nil
+			return apigen.AuditLogPage{}, &p, nil //nolint:nilerr // a bad cursor is the caller's mistake, answered with a 400
 		}
 		filter.Before = &before
 	}

@@ -14,6 +14,8 @@ endif
 # everyone generates identical code. The first run compiles it (about 30 seconds).
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+GITLEAKS := go run github.com/zricethezav/gitleaks/v8@v8.30.1
 APIGEN := internal/httpapi/apigen/api.gen.go
 
 DB_PORT ?= 54320
@@ -85,13 +87,18 @@ generate-check: ## Fail if generated code is out of date with its SQL or OpenAPI
 	$(OAPI_CODEGEN) -config api/oapi-codegen.yaml -o "$$tmp" api/openapi.yaml && \
 	cmp -s "$$tmp" $(APIGEN) || { echo "Generated API code is stale. Run: make generate"; exit 1; }
 
+.PHONY: test-ci
+test-ci: ## Run all Go tests against the database in TEST_DATABASE_URL, which must be set
+	@test -n "$$TEST_DATABASE_URL" || { echo "TEST_DATABASE_URL is not set; integration tests would be skipped"; exit 1; }
+	go test -race ./...
+
 .PHONY: lint
-lint: ## Check formatting and run go vet
-	@unformatted="$$(gofmt -l .)"; \
-	if [ -n "$$unformatted" ]; then \
-		echo "gofmt needed on:"; echo "$$unformatted"; exit 1; \
-	fi
-	go vet ./...
+lint: ## Run golangci-lint (formatting, vet, and the linters in .golangci.yml)
+	$(GOLANGCI_LINT) run ./...
+
+.PHONY: secrets
+secrets: ## Scan the whole git history for committed secrets
+	$(GITLEAKS) git --redact --no-banner .
 
 .PHONY: check
-check: generate-check lint test build ## Everything CI runs
+check: generate-check lint test build ## What CI runs, against the local database

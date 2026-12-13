@@ -123,11 +123,13 @@ Available now. When targets change, update this section in the same commit.
 | `make test-unit` | Run Go tests without a database; integration tests are skipped |
 | `make generate` | Regenerate `internal/db/dbgen` (sqlc) and `internal/httpapi/apigen` (oapi-codegen) |
 | `make generate-check` | Fail if generated code is stale |
-| `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
+| `make lint` | Run golangci-lint: formatting, vet, and the linters in `.golangci.yml` |
+| `make secrets` | Scan the whole git history for committed secrets |
+| `make test-ci` | Run all tests against `TEST_DATABASE_URL`, failing if it is unset. What CI runs |
 | `make build` | Compile the binary into `bin/` |
 | `make docker-build` | Build the container image as `outreach-hq:dev` |
 | `make docker-up` / `make docker-down` | Run the built image with the local PostgreSQL in development mode, or stop it |
-| `make check` | Everything CI runs: generate-check, lint, test, build |
+| `make check` | What CI checks, run against the local database: generate-check, lint, test, build |
 
 First-time setup: `cp .env.example .env`. Docker must be running for `dev`, `test`, and `check`.
 
@@ -141,6 +143,9 @@ Still to be implemented during Phase 1 and Phase 2:
 ## Testing requirements
 
 - Run `make check` before declaring work finished. Report failures as failures.
+- CI (`.github/workflows/ci.yml`) runs the same Makefile targets, plus a secret scan and
+  an image build. Do not silence a linter finding without a reason on the same line.
+  Linters, generators, and the scanner are pinned in the Makefile and run with `go run`.
 - Integration tests use a real PostgreSQL. Do not mock the database. Get the URL with
   `dbtest.NewPool(t)`, which gives each test its own freshly migrated database and skips
   the test when `TEST_DATABASE_URL` is unset.

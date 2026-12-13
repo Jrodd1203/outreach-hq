@@ -23,11 +23,17 @@ const EnvVar = "TEST_DATABASE_URL"
 // variable is unset, so `go test ./...` works without a database, while
 // `make test` and CI set it and run everything.
 //
-// A URL that is set but unreachable is not skipped: the test fails.
+// A URL that is set but unreachable is not skipped: the test fails. In CI,
+// an unset URL fails too.
 func URL(t testing.TB) string {
 	t.Helper()
 	u := os.Getenv(EnvVar)
 	if u == "" {
+		// CI sets CI=true. There, running without a database would report
+		// success while testing almost nothing, so it is a failure instead.
+		if os.Getenv("CI") != "" {
+			t.Fatalf("%s is not set in CI; database integration tests must not be skipped", EnvVar)
+		}
 		t.Skipf("%s is not set; skipping database integration test", EnvVar)
 	}
 	return u

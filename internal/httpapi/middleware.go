@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -49,7 +50,7 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 				}
 				// http.ErrAbortHandler is the documented way to abort a response;
 				// the server handles it and it must keep propagating.
-				if rec == http.ErrAbortHandler {
+				if err, ok := rec.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(rec)
 				}
 				logger.LogAttrs(r.Context(), slog.LevelError, "handler panic",

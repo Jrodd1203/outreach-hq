@@ -194,7 +194,8 @@ func TestServeShutsDownGracefully(t *testing.T) {
 		t.Fatal("Serve() did not return after cancellation")
 	}
 
-	if _, err := http.Get("http://" + ln.Addr().String() + "/healthz"); err == nil {
+	if resp, err := http.Get("http://" + ln.Addr().String() + "/healthz"); err == nil {
+		resp.Body.Close()
 		t.Error("server still accepting connections after shutdown")
 	}
 }

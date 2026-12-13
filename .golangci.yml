@@ -1,0 +1,42 @@
+# golangci-lint configuration. Run with `make lint`; CI runs the same target.
+version: "2"
+
+linters:
+  # The standard set: errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose     # HTTP response bodies are closed
+    - errorlint     # errors are compared with errors.Is and errors.As
+    - misspell
+    - nilerr        # a nil error is not returned after a non-nil one was seen
+    - rowserrcheck  # database rows are checked for iteration errors
+    - sqlclosecheck # database rows and statements are closed
+    - unconvert     # no conversions that do nothing
+  settings:
+    errcheck:
+      # Results that are deliberately not checked, each because nothing useful
+      # can be done when the call fails.
+      exclude-functions:
+        # Writing a message to the terminal.
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        # Closing something that was only read from, or a test's own listener.
+        - (io.Closer).Close
+        - (net.Listener).Close
+        - (*github.com/jackc/pgx/v5.Conn).Close
+    staticcheck:
+      checks:
+        - all
+        # Style suggestions that would make these particular lines harder to read.
+        - -QF1001 # rewrite a negated condition with De Morgan's law
+        - -QF1008 # drop the embedded field name from a selector
+  exclusions:
+    # sqlc and oapi-codegen output is checked by regenerating it, not by linting it.
+    generated: strict
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: strict

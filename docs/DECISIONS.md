@@ -203,9 +203,11 @@ input only; response types come from the OpenAPI spec.
 Safe for one process or several. No job queue library.
 
 **P-27 — Tooling: Makefile, npm, golangci-lint, gitleaks in CI; integration tests run against a real PostgreSQL, never a mocked database.**
-Code generators (sqlc, later oapi-codegen) are pinned by version in the Makefile and run
-with `go run`, so they add nothing to `go.mod` and need no installation. `make
-generate-check` fails when generated code is stale.
+Code generators (sqlc, oapi-codegen), the linter (golangci-lint), and the secret scanner
+(gitleaks) are pinned by version in the Makefile and run with `go run`, so they add
+nothing to `go.mod` and need no installation. `make generate-check` fails when generated
+code is stale. CI runs the same Makefile targets a developer runs, so the two cannot
+drift apart. GitHub Actions are pinned by commit and Dependabot proposes updates.
 
 **P-30 — Target dates.**
 Tracking mailbox collecting mail by 2026-12-16. Phase 0 complete by 2026-12-18. V0.1 live
