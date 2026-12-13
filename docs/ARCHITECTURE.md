@@ -121,12 +121,6 @@ The core never sees Graph types. Everything provider-specific sits behind a smal
 ```go
 // Package mail
 type Provider interface {
-    // OAuth connection for a mailbox.
-    AuthCodeURL(state, codeChallenge string) string
-    Exchange(ctx context.Context, code, codeVerifier string) (Credentials, Account, error)
-
-    // Mailbox operations. The provider refreshes access tokens as needed and
-    // returns rotated credentials for the caller to persist.
     ListFolders(ctx context.Context, creds Credentials) ([]Folder, Credentials, error)
     FetchChanges(ctx context.Context, creds Credentials, folderID, cursor string, since *time.Time) (ChangePage, Credentials, error)
 }
@@ -135,7 +129,7 @@ type ChangePage struct {
     Messages   []Message   // new or changed
     RemovedIDs []string    // provider message IDs no longer in the folder
     NextCursor string      // opaque; persist it
-    More       bool        // false when the provider says the round is complete
+    More       bool        // false when the folder is up to date
 }
 
 type Message struct {
@@ -151,14 +145,23 @@ type Message struct {
 }
 ```
 
+Every method returns credentials alongside its result, because using a refresh token can
+replace it; the caller persists whatever comes back, even when the call failed. Two
+sentinel errors cross the boundary: `ErrCursorInvalid` (start again from an empty cursor)
+and `ErrReauthRequired` (a person must reconnect the mailbox). Connecting a mailbox
+through OAuth is provider-specific and is added with the Microsoft Graph provider.
+
 A cursor is whatever the provider needs to resume: for Graph, the `nextLink` or `deltaLink`
 URL. The core treats it as opaque text.
 
 Two implementations exist in V0.1:
 
 - `msgraph` — Microsoft Graph, described in §5.2.
-- `fake` — reads JSON fixtures from `testdata/` and plays them back in pages. It powers
-  `make demo`, the seed command, and most integration tests.
+- `fake` — replays a scripted mailbox, built in code or loaded from a JSON fixture. Each
+  folder is a log of changes (a message arriving, a message removed) and the cursor is how
+  far a caller has read. It pages, resumes, accepts new mail between syncs, refuses
+  cursors it never issued, and can be scripted to fail. It powers `make demo`, the seed
+  command, and most integration tests.
 
 Adding a provider later means adding one package and one value to the `provider` check
 constraint. No core package changes.

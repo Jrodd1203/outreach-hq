@@ -231,8 +231,8 @@ Ordered by urgency.
 | Q-05 | May leads see team totals? A leaderboard? Who contacted a given address? | Drives lead-facing API scoping | Phase 4 |
 | Q-06 | Should targets count messages or new contacts? Do chairs still want a follow-up target? | Changes one definition and possibly one column | Phase 4 |
 | Q-07 | Do chairs do outreach themselves and carry targets? | Whether the default target applies to chairs | Phase 4 |
-| Q-10 | When does the repository move to an organization-owned GitHub account, and who is the MIT copyright holder? | The brief requires organization ownership; the remote is currently a personal account. The Go module path follows the repository URL, so a transfer also means a find-and-replace of the module path | LICENSE, launch |
-| Q-12 | Who owns the hosting account, billing, and domain? | Must outlive current leadership | Phase 6 |
+| Q-10 | When does the repository move to an organization-owned GitHub account? ~~Who is the MIT copyright holder?~~ | **Copyright holder resolved 2026-12-12: "GDG on Campus USF contributors"**, as in `LICENSE`. The repository is still under a personal account. The Go module path follows the repository URL, so a transfer also means a find-and-replace of the module path | Launch |
+| Q-12 | Who owns the hosting account, billing, and domain in the long run? | **Partly resolved 2026-12-12:** the first deployment goes into the current maintainer's personal Railway Hobby account. That gets the campaign running, but it does not outlive current leadership. Moving the project to an account the organization owns is a handoff item | Handoff |
 | Q-15 | Where do database backups go, and who can read them? | Backups contain contact PII | Phase 6 |
 | Q-09 | How long is data kept after a campaign? Who handles a sponsor's request to delete their details? | Retention and deletion tooling | V0.2 |
 | Q-17 | Defaults for the cohort maturity window (suggested 14 days) and follow-up interval (V0.2) | Tunable configuration | Phase 4 |
@@ -247,3 +247,4 @@ Ordered by urgency.
 | --- | --- |
 | 2026-12-12 | Initial log created during architecture planning. Approved entries taken from the project brief; proposed entries and open questions from the requirements analysis |
 | 2026-12-12 | Q-03 resolved: sign-in uses Google with each person's own Google account. P-05 approved |
+| 2026-12-12 | Q-10: MIT copyright holder is "GDG on Campus USF contributors". Q-12: first deployment in the maintainer's personal Railway Hobby account; organization ownership deferred to handoff |

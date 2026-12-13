@@ -36,7 +36,7 @@ still useful for the final weeks and for the post-event handoff.
 | --- | --- | --- | --- |
 | 0 | Graph feasibility and blocking decisions | Not started | |
 | 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries, OpenAPI contract with generated server code and RFC 9457 error responses, `internal/auth` (sessions, dev login, profile), session cookie with cross-origin request protection, `GET /api/v1/me`, logout, development-only dev login, route-walk test that every route needs a session unless listed, audit writer, invitation lookup and acceptance (logic and endpoints), `bootstrap` command, route policy table with fail-closed authorization and the route-by-role matrix test, campaign create, list and get, campaign invitations (create, list, revoke), campaign members (list, change role, deactivate, reactivate), sender aliases (add, remove), organization member management (admin flag, deactivation that ends sessions, last-admin rule), admin invitations (create, list, revoke), organization settings, campaign settings update, audit log endpoints with cursor pagination, sign-in through an OpenID Connect provider (`/auth/login`, `/auth/callback`, verified-address check on invitation acceptance), tested against a fake provider, with a Google setup guide (SIGN_IN_SETUP.md). container image (Dockerfile, `start` command), CI workflow (lint, tests against PostgreSQL, stale-generated-code check, secret scan, image build) and Dependabot. Remaining: LICENSE, first deployment with one sign-in by hand against Google (with the verified-email check on acceptance), authorization, bootstrap, invitations, CI, Dockerfile |
-| 2 | Ingestion pipeline on the fake provider | Not started | |
+| 2 | Ingestion pipeline on the fake provider | In progress | Done: provider interface and message types (`internal/mail`), fake provider that replays a scripted mailbox (`internal/mail/fake`). Remaining: schema for mailbox connections, sync sources and messages; ingest; classify; sync loop; token encryption; endpoints; synthetic dataset and seed |
 | 3 | Microsoft Graph provider | Blocked on Phase 0 | |
 | 4 | Targets, analytics, corrections | Not started | |
 | 5 | Frontend | Blocked on design input (A-17) | |
@@ -162,7 +162,7 @@ Acceptance criteria:
 - [x] The authorization matrix test covers every registered route and fails when a route has no declared policy.
 - [x] A lead of campaign A receives 404 for every route under campaign B.
 - [x] Every mutating action in this phase writes an audit row, verified by tests. (`TestEveryChangeMadeThroughTheAPIIsAudited` makes one of each kind of change and fails if any is missing from the log, or if the log holds an action the test does not list.)
-- [ ] CI is green, and fails if generated code is stale or a secret-like string is committed.
+- [x] CI is green, and fails if generated code is stale or a secret-like string is committed. (First run on `24fef76` passed on GitHub. The stale-code check and the scanner were each shown to fail when they should, locally, with a changed query and a planted token.)
 - [ ] No frontend code exists yet beyond a placeholder page served at `/`.
 
 ## 5. Phase 2 — Ingestion pipeline on the fake provider

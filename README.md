@@ -34,3 +34,7 @@ make test     # runs all tests, including database integration tests
 ```
 
 `make help` lists every target. The local database listens on host port 54320.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 GDG on Campus USF contributors.

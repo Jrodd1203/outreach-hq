@@ -23,6 +23,7 @@ linters:
         - fmt.Fprintln
         # Closing something that was only read from, or a test's own listener.
         - (io.Closer).Close
+        - (io/fs.File).Close
         - (net.Listener).Close
         - (*github.com/jackc/pgx/v5.Conn).Close
     staticcheck:
