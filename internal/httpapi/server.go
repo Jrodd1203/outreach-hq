@@ -79,6 +79,7 @@ func NewRouter(opts Options) http.Handler {
 	r.Use(noStore)
 	r.Use(limitBody)
 	r.Use(rejectCrossOrigin())
+	r.Use(s.authorize(r))
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, http.StatusNotFound, "")
 	})
@@ -95,10 +96,7 @@ func NewRouter(opts Options) http.Handler {
 		ResponseErrorHandlerFunc: s.handleResponseError,
 	})
 	return apigen.HandlerWithOptions(strict, apigen.ChiServerOptions{
-		BaseRouter: r,
-		// Runs for every contract operation, after routing and before the
-		// generated code decodes anything.
-		Middlewares:      []apigen.MiddlewareFunc{s.requireSession},
+		BaseRouter:       r,
 		ErrorHandlerFunc: s.handleRequestError,
 	})
 }

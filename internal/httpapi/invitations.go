@@ -52,13 +52,12 @@ func (s *Server) LookupInvitation(ctx context.Context, request apigen.LookupInvi
 
 // AcceptInvitation gives the signed-in user what an invitation grants.
 func (s *Server) AcceptInvitation(ctx context.Context, request apigen.AcceptInvitationRequestObject) (apigen.AcceptInvitationResponseObject, error) {
-	identity, ok := identityFrom(ctx)
-	if !ok {
-		// requireSession guarantees an identity for this operation.
-		return nil, errors.New("AcceptInvitation reached without an identity")
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	err := s.campaigns.AcceptInvitation(ctx, request.Body.Token, identity.UserID)
+	err = s.campaigns.AcceptInvitation(ctx, request.Body.Token, caller.UserID)
 	switch {
 	case errors.Is(err, campaign.ErrInvitationInvalid):
 		return apigen.AcceptInvitation404ApplicationProblemPlusJSONResponse{

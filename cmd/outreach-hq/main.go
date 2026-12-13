@@ -15,6 +15,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	// Campaigns are configured with IANA time zone names. Embedding the zone
+	// database means that works in container images that do not ship one.
+	_ "time/tzdata"
+
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/config"

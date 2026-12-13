@@ -1,0 +1,235 @@
+package campaign
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Jrodd1203/outreach-hq/internal/audit"
+	"github.com/Jrodd1203/outreach-hq/internal/db"
+	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
+)
+
+const maxCampaignNameLength = 120
+
+// ErrCampaignNotFound means no campaign has the given ID.
+var ErrCampaignNotFound = errors.New("campaign not found")
+
+// FieldError says what is wrong with one input field.
+type FieldError struct {
+	Field   string
+	Message string
+}
+
+// ValidationError means the input was understood but is not acceptable. Its
+// messages are written for the person who typed the input and are safe to show.
+type ValidationError struct {
+	Fields []FieldError
+}
+
+func (e *ValidationError) Error() string {
+	parts := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		parts[i] = f.Field + ": " + f.Message
+	}
+	return "invalid input: " + strings.Join(parts, "; ")
+}
+
+// Campaign is one outreach effort, such as a single year's event.
+type Campaign struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Name           string
+	// Timezone is the IANA zone that reporting periods are computed in.
+	Timezone string
+	// The dates below are calendar dates in Timezone; only year, month, and
+	// day are meaningful.
+	StartsOn      time.Time
+	EndsOn        *time.Time
+	EventStartsOn *time.Time
+	EventEndsOn   *time.Time
+	Archived      bool
+}
+
+// NewCampaign is the input for CreateCampaign.
+type NewCampaign struct {
+	Name          string
+	Timezone      string
+	StartsOn      time.Time
+	EndsOn        *time.Time
+	EventStartsOn *time.Time
+	EventEndsOn   *time.Time
+}
+
+// CampaignForUser is a campaign together with what a particular user may do in it.
+type CampaignForUser struct {
+	Campaign
+	// Access is "lead", "chair", or "admin".
+	Access string
+}
+
+func (in *NewCampaign) validate() error {
+	var fields []FieldError
+	add := func(field, message string) { fields = append(fields, FieldError{field, message}) }
+
+	in.Name = strings.TrimSpace(in.Name)
+	switch {
+	case in.Name == "":
+		add("name", "is required")
+	case utf8.RuneCountInString(in.Name) > maxCampaignNameLength:
+		add("name", fmt.Sprintf("must be at most %d characters", maxCampaignNameLength))
+	}
+
+	in.Timezone = strings.TrimSpace(in.Timezone)
+	if !validTimezone(in.Timezone) {
+		add("timezone", "must be an IANA time zone name such as America/New_York")
+	}
+
+	if in.StartsOn.IsZero() {
+		add("starts_on", "is required")
+	}
+	if in.EndsOn != nil && !in.StartsOn.IsZero() && in.EndsOn.Before(in.StartsOn) {
+		add("ends_on", "must not be before starts_on")
+	}
+	if in.EventStartsOn != nil && in.EventEndsOn != nil && in.EventEndsOn.Before(*in.EventStartsOn) {
+		add("event_ends_on", "must not be before event_starts_on")
+	}
+
+	if len(fields) > 0 {
+		return &ValidationError{Fields: fields}
+	}
+	return nil
+}
+
+// validTimezone accepts only real IANA zone names. time.LoadLocation also
+// accepts "" (UTC) and "Local" (whatever the server is set to); neither is a
+// deliberate choice of zone, so both are refused.
+func validTimezone(name string) bool {
+	if name == "" || name == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// CreateCampaign creates a campaign in organizationID on behalf of actorID.
+// The caller must already have established that actorID is an admin of that
+// organization.
+//
+// The creator is not made a member: admins reach every campaign through their
+// admin rights, and membership means doing outreach.
+func (s *Service) CreateCampaign(ctx context.Context, actorID, organizationID uuid.UUID, in NewCampaign) (Campaign, error) {
+	if err := in.validate(); err != nil {
+		return Campaign{}, err
+	}
+
+	var created dbgen.Campaign
+	err := db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+		var err error
+		created, err = q.CreateCampaign(ctx, dbgen.CreateCampaignParams{
+			OrganizationID: organizationID,
+			Name:           in.Name,
+			Timezone:       in.Timezone,
+			StartsOn:       in.StartsOn,
+			EndsOn:         in.EndsOn,
+			EventStartsOn:  in.EventStartsOn,
+			EventEndsOn:    in.EventEndsOn,
+		})
+		if isUniqueViolation(err) {
+			return &ValidationError{Fields: []FieldError{{"name", "is already used by another campaign"}}}
+		}
+		if err != nil {
+			return fmt.Errorf("create campaign: %w", err)
+		}
+		return audit.Record(ctx, q, audit.Entry{
+			OrganizationID: organizationID,
+			CampaignID:     &created.ID,
+			ActorUserID:    &actorID,
+			Action:         "campaign.create",
+			EntityType:     "campaign",
+			EntityID:       created.ID.String(),
+			Detail:         map[string]any{"name": created.Name, "timezone": created.Timezone},
+		})
+	})
+	if err != nil {
+		return Campaign{}, err
+	}
+	return campaignFromRow(created), nil
+}
+
+// GetCampaign returns one campaign. The caller must already have established
+// that whoever asked may see it.
+func (s *Service) GetCampaign(ctx context.Context, campaignID uuid.UUID) (Campaign, error) {
+	row, err := dbgen.New(s.pool).GetCampaign(ctx, campaignID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Campaign{}, ErrCampaignNotFound
+	}
+	if err != nil {
+		return Campaign{}, fmt.Errorf("load campaign: %w", err)
+	}
+	return campaignFromRow(row), nil
+}
+
+// ListCampaigns returns the campaigns userID may see, newest first: every
+// campaign of the organization for an admin, and otherwise the campaigns the
+// user is an active member of. A user who belongs to nothing gets an empty list.
+func (s *Service) ListCampaigns(ctx context.Context, userID uuid.UUID) ([]CampaignForUser, error) {
+	q := dbgen.New(s.pool)
+
+	membership, err := q.GetActiveOrganizationMembership(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return []CampaignForUser{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load organization membership: %w", err)
+	}
+
+	if membership.IsAdmin {
+		rows, err := q.ListOrganizationCampaigns(ctx, membership.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list organization campaigns: %w", err)
+		}
+		campaigns := make([]CampaignForUser, 0, len(rows))
+		for _, row := range rows {
+			campaigns = append(campaigns, CampaignForUser{Campaign: campaignFromRow(row), Access: "admin"})
+		}
+		return campaigns, nil
+	}
+
+	rows, err := q.ListMemberCampaigns(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list member campaigns: %w", err)
+	}
+	campaigns := make([]CampaignForUser, 0, len(rows))
+	for _, row := range rows {
+		campaigns = append(campaigns, CampaignForUser{Campaign: campaignFromRow(row.Campaign), Access: row.Role})
+	}
+	return campaigns, nil
+}
+
+func campaignFromRow(row dbgen.Campaign) Campaign {
+	return Campaign{
+		ID:             row.ID,
+		OrganizationID: row.OrganizationID,
+		Name:           row.Name,
+		Timezone:       row.Timezone,
+		StartsOn:       row.StartsOn,
+		EndsOn:         row.EndsOn,
+		EventStartsOn:  row.EventStartsOn,
+		EventEndsOn:    row.EventEndsOn,
+		Archived:       row.ArchivedAt != nil,
+	}
+}
+
+// isUniqueViolation reports whether err is PostgreSQL refusing a duplicate.
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

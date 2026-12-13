@@ -339,38 +339,48 @@ to admins, with its own client credentials and scopes.
 
 ### 7.3 Authorization
 
-Authorization is one policy package and two layers, on top of one rule that applies to
-every route:
+One table, `routePolicy` in `internal/httpapi/policy.go`, says what every route requires.
+One middleware, `authorize`, enforces it. Handlers never decide permissions; they read the
+authorized caller from the request context.
 
-**Layer 0 — a session, unless explicitly public.** The contract declares the session
-requirement globally and public operations opt out with `security: []`. The server
-enforces it from its own list (`publicRoutes` in `internal/httpapi/session.go`), keyed by
-method and route, because the code generator does not expose a globally declared
-requirement per operation. The check runs before the request body or parameters are
-decoded, so a caller without a session learns nothing about how their input would be
-handled. A route that is on neither list is private. A test walks
-every registered route without a session and fails if anything answers other than 401
-without being on the test's own public list, so making a route public takes three
-deliberate edits: the contract, the server list, and the test.
+| Requirement | Who passes | Everyone else gets |
+| --- | --- | --- |
+| `public` | Anyone | — |
+| `signedIn` | Any session. The handler returns only what belongs to the caller | 401 |
+| `organizationAdmin` | An active organization admin | 401, or 403 if signed in |
+| `campaignLead` | Any active member of the campaign in the path, or an organization admin | 401, or 404 if signed in |
+| `campaignChair` | A chair of that campaign, or an organization admin | 401; 403 for a lead of that campaign; 404 for anyone else |
 
-**Layer 1 — route middleware.** Every data route is nested under
-`/api/v1/campaigns/{campaignId}/…`. One middleware loads the caller's membership for that
-campaign (or admin status for the campaign's organization), rejects non-members with 404,
-and puts an `Actor{UserID, CampaignID, Role}` into the request context. Route groups then
-require a minimum role.
+Rules the middleware guarantees:
 
-**Layer 2 — data scoping.** Handlers pass the actor to domain services. Two invariants:
+- **Fail closed.** A route with no entry in the table is refused for everyone with a 500
+  and a log line. Nothing becomes reachable by being forgotten.
+- **Decide first.** The middleware runs before the router dispatches, so no body or
+  parameter has been decoded yet. A caller who is not allowed gets the same answer
+  whatever else they sent.
+- **Do not reveal other campaigns.** A campaign the caller has no place in, a campaign
+  that does not exist, and an ID that is not an ID all return the same 404.
+- **Active membership only.** Campaign access needs an active organization membership and
+  then either admin rights or an active campaign membership. Deactivating either one
+  removes access immediately, on the next request.
 
-- Every sqlc query on campaign data has `campaign_id = $n` in its `WHERE` clause. A
-  resource fetched by ID from another campaign is simply not found.
+Public routes are also marked `security: []` in the contract; the contract declares the
+session requirement globally, so an operation is private unless it says otherwise.
+
+**Data scoping** is the second layer, inside the domain services:
+
+- Every sqlc query on campaign data has `campaign_id = $n` in its `WHERE` clause, and the
+  campaign ID comes from the authorized access, not from the request a second time.
 - Lead-scoped queries additionally filter on `attributed_user_id = actor`. A lead asking
   for another member's data gets 403 for explicit requests (`?user_id=`) and filtered
   results for lists.
 
-The policy is tested as a matrix: every operation in `openapi.yaml` × every actor type
-(anonymous, lead, lead of another campaign, chair, chair of another campaign, admin).
-The test enumerates operations from the spec, so adding a route without declaring its
-policy fails CI.
+**The matrix test** (`TestAuthorizationMatrix`) writes the policy down a second time,
+independently of `routePolicy`, and checks every registered route against eight kinds of
+caller: anonymous, signed in with no membership, lead of another campaign, removed lead,
+deactivated organization member, lead, chair, and admin. A route missing from the test's
+table fails the test, as does a route in `routePolicy` that is not registered. Who may use
+a route is therefore decided by two edits that must agree.
 
 ## 8. Stack evaluation
 

@@ -43,12 +43,13 @@ and work only within it.
    synthetic and use reserved domains (`example.com`, `example.org`, `*.example`).
 9. **Never hardcode** organization names, campaign names, people, addresses, dates, or
    targets in code. They are data.
-10. **Authorization is server-side.** Every operation requires a session unless it is
-    marked `security: []` in the contract, listed in `publicRoutes`, and listed in the
-    route-walk test; do not make a route public without all three. Every campaign route
-    sits under `/api/v1/campaigns/{campaign_id}`, every campaign query filters by
-    `campaign_id`, and every new operation declares its policy in the authorization
-    matrix test.
+10. **Authorization is server-side and lives in one place.** Every route has an entry in
+    `routePolicy` (`internal/httpapi/policy.go`) and a matching entry in
+    `TestAuthorizationMatrix`; a route missing from either is refused or fails the test.
+    Handlers never check permissions: they call `mustActor(ctx)` and use the campaign ID
+    from the authorized access, never from the request again. Every campaign route sits
+    under `/api/v1/campaigns/{campaign_id}` and every campaign query filters by
+    `campaign_id`. A public route must also be marked `security: []` in the contract.
     No `GET` handler may change state: cross-origin `GET` requests are allowed through.
 11. **Response metrics are always labelled observed or reported.** Never add a field or
     label called plain "response rate".
@@ -88,6 +89,8 @@ and work only within it.
   implements it. Never edit `internal/httpapi/apigen` by hand.
 - Errors are RFC 9457 problems written with `writeProblem`. Never put internal error text
   or the client's own input into a response.
+- Validate input in the domain service and return `*campaign.ValidationError`; the handler
+  turns it into a 422 that names each field.
 
 ## Conventions
 

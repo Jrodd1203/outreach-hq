@@ -172,9 +172,10 @@ interface and Go types; `openapi-typescript` with `openapi-fetch` generates the 
 client. CI fails when generated code is stale.
 The server implements the generated strict interface, so an operation in the contract
 without a handler does not compile. The contract grows with each slice instead of being
-written in full up front. Still to decide when the first request body arrives: the
-generated code checks types but not schema constraints (formats, lengths, ranges), so
-either validate those in the domain layer or add a schema-validation middleware.
+written in full up front. The generated code checks types but not schema constraints
+(lengths, ranges, cross-field rules), so those are validated in the domain services, which
+return a validation error the handler turns into a 422 naming each field. No
+schema-validation middleware is used.
 
 **P-10 — Keep chi. Defer TanStack Table, React Hook Form, and Zod until the first screen that needs them.**
 chi earns its place through route groups with per-group middleware, which is how

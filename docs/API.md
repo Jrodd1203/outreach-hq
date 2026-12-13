@@ -11,7 +11,8 @@ the same change.
 
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
-`POST /api/v1/invitations/accept`, the `sessionCookie` security scheme, and the shared
+`POST /api/v1/invitations/accept`, `GET` and `POST /api/v1/campaigns`,
+`GET /api/v1/campaigns/{campaign_id}`, the `sessionCookie` security scheme, and the shared
 `Problem` error schema and error responses.
 
 `POST /auth/dev-login` is deliberately **not** in the contract. It exists only when the
@@ -39,6 +40,8 @@ defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
 | Scoping | All campaign data lives under `/campaigns/{campaign_id}`. A campaign the caller cannot access returns 404, not 403, so its existence is not revealed |
 | Lead scoping | Where a route accepts `user_id`, a lead may pass only their own ID or omit it. Passing another member's ID returns 403 |
 | Request size | Bodies over 1 MB are refused |
+| Validation | Input that is well formed but not acceptable returns 422 with an `errors` list naming each field. Input that cannot be decoded returns 400 |
+| Order of checks | Authorization is decided before anything in the request is decoded, so a caller who is not allowed gets 401, 403, or 404 whatever else they sent |
 | Idempotency | `PUT` and `DELETE` are idempotent. Approving or rejecting an already-decided correction returns 409 |
 
 Status codes used: 200, 201, 204, 400 (malformed), 401 (not signed in), 403 (signed in, not

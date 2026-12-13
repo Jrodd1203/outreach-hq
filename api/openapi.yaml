@@ -22,6 +22,11 @@ tags:
     description: Signing in and out, and the signed-in user.
   - name: invitations
     description: Joining an organization or campaign through an invitation link.
+  - name: campaigns
+    description: |
+      Outreach efforts. Everything about one campaign lives under
+      `/api/v1/campaigns/{campaign_id}`. A campaign the caller has no place in
+      returns 404, exactly as if it did not exist.
 
 paths:
   /healthz:
@@ -176,6 +181,76 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [campaigns]
+      summary: Campaigns the caller can see
+      description: |
+        Every campaign of the organization for an admin; otherwise the
+        campaigns the caller is an active member of. Newest first.
+      responses:
+        "200":
+          description: The caller's campaigns. Empty for someone who belongs to nothing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaigns]
+                properties:
+                  campaigns:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Campaign"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: createCampaign
+      tags: [campaigns]
+      summary: Create a campaign
+      description: Organization admins only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCampaign"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /api/v1/campaigns/{campaign_id}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: getCampaign
+      tags: [campaigns]
+      summary: One campaign
+      description: Any active member of the campaign, or an organization admin.
+      responses:
+        "200":
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -184,7 +259,28 @@ components:
       name: session
       description: Set by signing in. HttpOnly, SameSite=Lax, and Secure over HTTPS.
 
+  parameters:
+    CampaignId:
+      name: campaign_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
   responses:
+    Forbidden:
+      description: Signed in, but not allowed to do this.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnprocessableEntity:
+      description: The input was understood but is not acceptable. `errors` says which fields and why.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     BadRequest:
       description: The request could not be understood.
       content:
@@ -268,6 +364,82 @@ components:
     CampaignRole:
       type: string
       enum: [chair, lead]
+
+    CampaignAccess:
+      type: string
+      description: |
+        What the caller may do in a campaign. `admin` is an organization
+        admin, who has chair rights in every campaign.
+      enum: [lead, chair, admin]
+
+    Campaign:
+      type: object
+      required:
+        - id
+        - name
+        - timezone
+        - starts_on
+        - ends_on
+        - event_starts_on
+        - event_ends_on
+        - archived
+        - access
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+          description: IANA time zone that reporting periods are computed in.
+          example: America/New_York
+        starts_on:
+          type: string
+          format: date
+          description: First day of outreach.
+        ends_on:
+          type: string
+          format: date
+          nullable: true
+          description: Outreach deadline.
+        event_starts_on:
+          type: string
+          format: date
+          nullable: true
+        event_ends_on:
+          type: string
+          format: date
+          nullable: true
+        archived:
+          type: boolean
+        access:
+          $ref: "#/components/schemas/CampaignAccess"
+
+    NewCampaign:
+      type: object
+      required: [name, timezone, starts_on]
+      properties:
+        name:
+          type: string
+        timezone:
+          type: string
+          example: America/New_York
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+          nullable: true
+        event_starts_on:
+          type: string
+          format: date
+          nullable: true
+        event_ends_on:
+          type: string
+          format: date
+          nullable: true
 
     InvitationToken:
       type: object
