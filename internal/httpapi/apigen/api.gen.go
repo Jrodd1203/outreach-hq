@@ -254,6 +254,11 @@ type NewCampaignInvitation struct {
 	Role  CampaignRole `json:"role"`
 }
 
+// NewEmailAlias defines model for NewEmailAlias.
+type NewEmailAlias struct {
+	Address string `json:"address"`
+}
+
 // OrganizationMembership defines model for OrganizationMembership.
 type OrganizationMembership struct {
 	Id      openapi_types.UUID `json:"id"`
@@ -295,6 +300,9 @@ type User struct {
 // CampaignId defines model for CampaignId.
 type CampaignId = openapi_types.UUID
 
+// MemberUserId defines model for MemberUserId.
+type MemberUserId = openapi_types.UUID
+
 // BadRequest An error, in the RFC 9457 problem details format.
 type BadRequest = Problem
 
@@ -327,6 +335,9 @@ type CreateCampaignInvitationJSONRequestBody = NewCampaignInvitation
 // UpdateCampaignMemberJSONRequestBody defines body for UpdateCampaignMember for application/json ContentType.
 type UpdateCampaignMemberJSONRequestBody = CampaignMemberChange
 
+// AddMemberAliasJSONRequestBody defines body for AddMemberAlias for application/json ContentType.
+type AddMemberAliasJSONRequestBody = NewEmailAlias
+
 // AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
 type AcceptInvitationJSONRequestBody = InvitationToken
 
@@ -358,7 +369,13 @@ type ServerInterface interface {
 	ListCampaignMembers(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
 	// UpdateCampaignMember Change a member's role, or deactivate or reactivate them
 	// (PATCH /api/v1/campaigns/{campaign_id}/members/{user_id})
-	UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId openapi_types.UUID)
+	UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId)
+	// AddMemberAlias Register a sender address for a member
+	// (POST /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases)
+	AddMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId)
+	// RemoveMemberAlias Remove a member's sender address
+	// (DELETE /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id})
+	RemoveMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId, aliasId openapi_types.UUID)
 	// AcceptInvitation Accept an invitation
 	// (POST /api/v1/invitations/accept)
 	AcceptInvitation(w http.ResponseWriter, r *http.Request)
@@ -429,7 +446,19 @@ func (_ Unimplemented) ListCampaignMembers(w http.ResponseWriter, r *http.Reques
 
 // UpdateCampaignMember Change a member's role, or deactivate or reactivate them
 // (PATCH /api/v1/campaigns/{campaign_id}/members/{user_id})
-func (_ Unimplemented) UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId openapi_types.UUID) {
+func (_ Unimplemented) UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AddMemberAlias Register a sender address for a member
+// (POST /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases)
+func (_ Unimplemented) AddMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveMemberAlias Remove a member's sender address
+// (DELETE /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id})
+func (_ Unimplemented) RemoveMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId, aliasId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -667,7 +696,7 @@ func (siw *ServerInterfaceWrapper) UpdateCampaignMember(w http.ResponseWriter, r
 	}
 
 	// ------------- Path parameter "user_id" -------------
-	var userId openapi_types.UUID
+	var userId MemberUserId
 
 	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
 	if err != nil {
@@ -677,6 +706,85 @@ func (siw *ServerInterfaceWrapper) UpdateCampaignMember(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCampaignMember(w, r, campaignId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMemberAlias operation middleware
+func (siw *ServerInterfaceWrapper) AddMemberAlias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId MemberUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMemberAlias(w, r, campaignId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMemberAlias operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMemberAlias(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId MemberUserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alias_id" -------------
+	var aliasId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alias_id", chi.URLParam(r, "alias_id"), &aliasId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alias_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMemberAlias(w, r, campaignId, userId, aliasId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -963,6 +1071,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/campaigns/{campaign_id}/members/{user_id}", wrapper.UpdateCampaignMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/campaigns/{campaign_id}/members/{user_id}/aliases", wrapper.AddMemberAlias)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id}", wrapper.RemoveMemberAlias)
 	})
 
 	return r
@@ -1488,8 +1602,8 @@ func (response ListCampaignMembers404ApplicationProblemPlusJSONResponse) VisitLi
 }
 
 type UpdateCampaignMemberRequestObject struct {
-	CampaignId CampaignId         `json:"campaign_id"`
-	UserId     openapi_types.UUID `json:"user_id"`
+	CampaignId CampaignId   `json:"campaign_id"`
+	UserId     MemberUserId `json:"user_id"`
 	Body       *UpdateCampaignMemberJSONRequestBody
 }
 
@@ -1603,6 +1717,208 @@ func (response UpdateCampaignMember422ApplicationProblemPlusJSONResponse) VisitU
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAliasRequestObject struct {
+	CampaignId CampaignId   `json:"campaign_id"`
+	UserId     MemberUserId `json:"user_id"`
+	Body       *AddMemberAliasJSONRequestBody
+}
+
+type AddMemberAliasResponseObject interface {
+	VisitAddMemberAliasResponse(w http.ResponseWriter) error
+}
+
+type AddMemberAlias201JSONResponse EmailAlias
+
+func (response AddMemberAlias201JSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias400ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias401ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias403ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias404ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias409ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddMemberAlias422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response AddMemberAlias422ApplicationProblemPlusJSONResponse) VisitAddMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberAliasRequestObject struct {
+	CampaignId CampaignId         `json:"campaign_id"`
+	UserId     MemberUserId       `json:"user_id"`
+	AliasId    openapi_types.UUID `json:"alias_id"`
+}
+
+type RemoveMemberAliasResponseObject interface {
+	VisitRemoveMemberAliasResponse(w http.ResponseWriter) error
+}
+
+type RemoveMemberAlias204Response struct {
+}
+
+func (response RemoveMemberAlias204Response) VisitRemoveMemberAliasResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMemberAlias400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveMemberAlias400ApplicationProblemPlusJSONResponse) VisitRemoveMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberAlias401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveMemberAlias401ApplicationProblemPlusJSONResponse) VisitRemoveMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberAlias403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveMemberAlias403ApplicationProblemPlusJSONResponse) VisitRemoveMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMemberAlias404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveMemberAlias404ApplicationProblemPlusJSONResponse) VisitRemoveMemberAliasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1917,6 +2233,12 @@ type StrictServerInterface interface {
 	// UpdateCampaignMember Change a member's role, or deactivate or reactivate them
 	// (PATCH /api/v1/campaigns/{campaign_id}/members/{user_id})
 	UpdateCampaignMember(ctx context.Context, request UpdateCampaignMemberRequestObject) (UpdateCampaignMemberResponseObject, error)
+	// AddMemberAlias Register a sender address for a member
+	// (POST /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases)
+	AddMemberAlias(ctx context.Context, request AddMemberAliasRequestObject) (AddMemberAliasResponseObject, error)
+	// RemoveMemberAlias Remove a member's sender address
+	// (DELETE /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id})
+	RemoveMemberAlias(ctx context.Context, request RemoveMemberAliasRequestObject) (RemoveMemberAliasResponseObject, error)
 	// AcceptInvitation Accept an invitation
 	// (POST /api/v1/invitations/accept)
 	AcceptInvitation(ctx context.Context, request AcceptInvitationRequestObject) (AcceptInvitationResponseObject, error)
@@ -2176,7 +2498,7 @@ func (sh *strictHandler) ListCampaignMembers(w http.ResponseWriter, r *http.Requ
 }
 
 // UpdateCampaignMember operation middleware
-func (sh *strictHandler) UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId openapi_types.UUID) {
+func (sh *strictHandler) UpdateCampaignMember(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId) {
 	var request UpdateCampaignMemberRequestObject
 
 	request.CampaignId = campaignId
@@ -2202,6 +2524,68 @@ func (sh *strictHandler) UpdateCampaignMember(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCampaignMemberResponseObject); ok {
 		if err := validResponse.VisitUpdateCampaignMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddMemberAlias operation middleware
+func (sh *strictHandler) AddMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId) {
+	var request AddMemberAliasRequestObject
+
+	request.CampaignId = campaignId
+	request.UserId = userId
+
+	var body AddMemberAliasJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddMemberAlias(ctx, request.(AddMemberAliasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddMemberAlias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddMemberAliasResponseObject); ok {
+		if err := validResponse.VisitAddMemberAliasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMemberAlias operation middleware
+func (sh *strictHandler) RemoveMemberAlias(w http.ResponseWriter, r *http.Request, campaignId CampaignId, userId MemberUserId, aliasId openapi_types.UUID) {
+	var request RemoveMemberAliasRequestObject
+
+	request.CampaignId = campaignId
+	request.UserId = userId
+	request.AliasId = aliasId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveMemberAlias(ctx, request.(RemoveMemberAliasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMemberAlias")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveMemberAliasResponseObject); ok {
+		if err := validResponse.VisitRemoveMemberAliasResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

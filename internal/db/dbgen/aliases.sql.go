@@ -38,3 +38,74 @@ func (q *Queries) AddEmailAliasIfFree(ctx context.Context, arg AddEmailAliasIfFr
 	}
 	return result.RowsAffected(), nil
 }
+
+const createEmailAlias = `-- name: CreateEmailAlias :one
+INSERT INTO email_aliases (organization_id, user_id, address, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, organization_id, user_id, address, created_by, created_at
+`
+
+type CreateEmailAliasParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Address        string
+	CreatedBy      uuid.NullUUID
+}
+
+func (q *Queries) CreateEmailAlias(ctx context.Context, arg CreateEmailAliasParams) (EmailAlias, error) {
+	row := q.db.QueryRow(ctx, createEmailAlias,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.Address,
+		arg.CreatedBy,
+	)
+	var i EmailAlias
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.Address,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const deleteEmailAlias = `-- name: DeleteEmailAlias :one
+DELETE FROM email_aliases
+WHERE id = $1 AND organization_id = $2 AND user_id = $3
+RETURNING address
+`
+
+type DeleteEmailAliasParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+// Removes one alias, but only if it belongs to the named member of the named
+// organization. Returns the address so the removal can be audited.
+func (q *Queries) DeleteEmailAlias(ctx context.Context, arg DeleteEmailAliasParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteEmailAlias, arg.ID, arg.OrganizationID, arg.UserID)
+	var address string
+	err := row.Scan(&address)
+	return address, err
+}
+
+const getEmailAliasOwner = `-- name: GetEmailAliasOwner :one
+SELECT user_id FROM email_aliases
+WHERE organization_id = $1 AND address = $2
+`
+
+type GetEmailAliasOwnerParams struct {
+	OrganizationID uuid.UUID
+	Address        string
+}
+
+// Who, if anyone, an address is registered to within an organization.
+func (q *Queries) GetEmailAliasOwner(ctx context.Context, arg GetEmailAliasOwnerParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getEmailAliasOwner, arg.OrganizationID, arg.Address)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}

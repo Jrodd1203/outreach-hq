@@ -60,6 +60,9 @@ var routePolicy = map[string]requirement{
 	// Leads get a reduced view of the member list; the handler picks the view.
 	"GET /api/v1/campaigns/{campaign_id}/members":             campaignLead,
 	"PATCH /api/v1/campaigns/{campaign_id}/members/{user_id}": campaignChair,
+
+	"POST /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases":              campaignChair,
+	"DELETE /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id}": campaignChair,
 }
 
 // campaignIDParam is the path parameter that names the campaign on every

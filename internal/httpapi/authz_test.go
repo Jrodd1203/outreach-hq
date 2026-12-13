@@ -115,6 +115,18 @@ func newOrg(t *testing.T) org {
 	return o
 }
 
+// newAlias registers a fresh sender address for userID and returns its ID.
+func (o org) newAlias(t *testing.T, userID uuid.UUID) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := o.pool.QueryRow(context.Background(),
+		`INSERT INTO email_aliases (organization_id, user_id, address) VALUES ($1, $2, $3) RETURNING id`,
+		o.orgID, userID, "alias-"+uuid.NewString()+"@example.org").Scan(&id); err != nil {
+		t.Fatalf("insert alias: %v", err)
+	}
+	return id
+}
+
 // outcome is how an authorization decision shows up in a response.
 type outcome string
 
@@ -198,16 +210,27 @@ func TestAuthorizationMatrix(t *testing.T) {
 
 		"GET /api/v1/campaigns/{campaign_id}/members":             campaignLead,
 		"PATCH /api/v1/campaigns/{campaign_id}/members/{user_id}": campaignChair,
+
+		"POST /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases":              campaignChair,
+		"DELETE /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id}": campaignChair,
 	}
 
 	o := newOrg(t)
 	// Path parameters are filled with things that exist in campaign A, so an
 	// allowed caller never gets a 404 that could be mistaken for a refusal.
-	fill := strings.NewReplacer(
-		"{campaign_id}", o.campaignA.String(),
-		"{invitation_id}", o.invitationA.String(),
-		"{user_id}", o.leadAID.String(),
-	)
+	// The path is built afresh for every request, because some requests
+	// consume what they name: an alias can only be deleted once.
+	pathFor := func(pattern string) string {
+		path := strings.NewReplacer(
+			"{campaign_id}", o.campaignA.String(),
+			"{invitation_id}", o.invitationA.String(),
+			"{user_id}", o.leadAID.String(),
+		).Replace(pattern)
+		if strings.Contains(path, "{alias_id}") {
+			path = strings.ReplaceAll(path, "{alias_id}", o.newAlias(t, o.leadAID).String())
+		}
+		return path
+	}
 	router, ok := o.handler.(chi.Routes)
 	if !ok {
 		t.Fatalf("router is %T, want something chi can walk", o.handler)
@@ -224,15 +247,14 @@ func TestAuthorizationMatrix(t *testing.T) {
 			return nil
 		}
 		want := expectations[required]
-		path := fill.Replace(pattern)
-		if strings.Contains(path, "{") {
+		if strings.Contains(pathFor(pattern), "{") {
 			t.Errorf("%s has a path parameter this test does not know how to fill", key)
 			return nil
 		}
 
 		check := func(who string, want outcome, cookies ...*http.Cookie) {
 			t.Helper()
-			if got := outcomeOf(o.do(t, method, path, "", nil, cookies...)); got != want {
+			if got := outcomeOf(o.do(t, method, pathFor(pattern), "", nil, cookies...)); got != want {
 				t.Errorf("%s as %s: %s, want %s", key, who, got, want)
 			}
 		}

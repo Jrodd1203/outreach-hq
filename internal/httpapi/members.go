@@ -109,3 +109,61 @@ func memberResponse(member campaign.Member) apigen.CampaignMember {
 	response.Details = &details
 	return response
 }
+
+// AddMemberAlias registers a sender address for a member.
+func (s *Server) AddMemberAlias(ctx context.Context, request apigen.AddMemberAliasRequestObject) (apigen.AddMemberAliasResponseObject, error) {
+	caller, err := mustCampaignActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	alias, err := s.campaigns.AddAlias(ctx, caller.manager(), request.UserId, request.Body.Address)
+	var invalid *campaign.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		return apigen.AddMemberAlias422ApplicationProblemPlusJSONResponse{
+			UnprocessableEntityApplicationProblemPlusJSONResponse: apigen.UnprocessableEntityApplicationProblemPlusJSONResponse(
+				validationProblem(invalid)),
+		}, nil
+	case errors.Is(err, campaign.ErrMemberNotFound):
+		return apigen.AddMemberAlias404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: apigen.NotFoundApplicationProblemPlusJSONResponse(
+				problem(http.StatusNotFound, "")),
+		}, nil
+	case errors.Is(err, campaign.ErrAliasExists):
+		return apigen.AddMemberAlias409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: apigen.ConflictApplicationProblemPlusJSONResponse(
+				problem(http.StatusConflict, "This member already has that address.")),
+		}, nil
+	case errors.Is(err, campaign.ErrAliasTaken):
+		// Deliberately does not say who: the other member may be in a
+		// campaign this chair cannot see.
+		return apigen.AddMemberAlias409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: apigen.ConflictApplicationProblemPlusJSONResponse(
+				problem(http.StatusConflict, "That address is already registered to another member of the organization.")),
+		}, nil
+	case err != nil:
+		return nil, err
+	}
+	return apigen.AddMemberAlias201JSONResponse{Id: alias.ID, Address: alias.Address}, nil
+}
+
+// RemoveMemberAlias unregisters one of a member's sender addresses.
+func (s *Server) RemoveMemberAlias(ctx context.Context, request apigen.RemoveMemberAliasRequestObject) (apigen.RemoveMemberAliasResponseObject, error) {
+	caller, err := mustCampaignActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.campaigns.RemoveAlias(ctx, caller.manager(), request.UserId, request.AliasId)
+	switch {
+	case errors.Is(err, campaign.ErrMemberNotFound), errors.Is(err, campaign.ErrAliasNotFound):
+		return apigen.RemoveMemberAlias404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: apigen.NotFoundApplicationProblemPlusJSONResponse(
+				problem(http.StatusNotFound, "")),
+		}, nil
+	case err != nil:
+		return nil, err
+	}
+	return apigen.RemoveMemberAlias204Response{}, nil
+}

@@ -376,12 +376,7 @@ paths:
   /api/v1/campaigns/{campaign_id}/members/{user_id}:
     parameters:
       - $ref: "#/components/parameters/CampaignId"
-      - name: user_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
+      - $ref: "#/components/parameters/MemberUserId"
     patch:
       operationId: updateCampaignMember
       tags: [campaigns]
@@ -419,6 +414,76 @@ paths:
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
 
+  /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+      - $ref: "#/components/parameters/MemberUserId"
+    post:
+      operationId: addMemberAlias
+      tags: [campaigns]
+      summary: Register a sender address for a member
+      description: |
+        Chairs only. Outreach is attributed to a member by the address it was
+        sent from, so every address a member sends from must be registered.
+        The address a member signs in with is registered automatically.
+
+        An address identifies one sender within the organization, so it
+        cannot be registered to two members.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewEmailAlias"
+      responses:
+        "201":
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailAlias"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /api/v1/campaigns/{campaign_id}/members/{user_id}/aliases/{alias_id}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+      - $ref: "#/components/parameters/MemberUserId"
+      - name: alias_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: removeMemberAlias
+      tags: [campaigns]
+      summary: Remove a member's sender address
+      description: |
+        Chairs only. Outreach already attributed through the address stays
+        attributed; only future matching stops.
+      responses:
+        "204":
+          description: Removed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -432,6 +497,15 @@ components:
       name: campaign_id
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+
+    MemberUserId:
+      name: user_id
+      in: path
+      required: true
+      description: The user ID of a member of the campaign.
       schema:
         type: string
         format: uuid
@@ -654,6 +728,13 @@ components:
         id:
           type: string
           format: uuid
+        address:
+          type: string
+
+    NewEmailAlias:
+      type: object
+      required: [address]
+      properties:
         address:
           type: string
 
