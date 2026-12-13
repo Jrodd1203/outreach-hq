@@ -11,7 +11,8 @@ the same change.
 
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
-`POST /api/v1/invitations/accept`, `GET /api/v1/organization/members`,
+`POST /api/v1/invitations/accept`, `GET` and `PATCH /api/v1/organization`,
+`GET /api/v1/organization/members`,
 `PATCH /api/v1/organization/members/{user_id}`, `GET` and
 `POST /api/v1/organization/invitations`,
 `DELETE /api/v1/organization/invitations/{invitation_id}`, `GET` and
@@ -130,7 +131,7 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/v1/organization` | Name and internal domains |
-| `PATCH /api/v1/organization` | Update name and internal domains |
+| `PATCH /api/v1/organization` | `{name?, internal_domains?}`. `internal_domains` replaces the whole list; entries are lowercased, de-duplicated and sorted, and anything that is not a plain domain name (an address, a URL, a wildcard) is a 422 |
 | `GET /api/v1/organization/members` | Everyone who has ever been in the organization, with admin flag, active state, and join and deactivation times |
 | `PATCH /api/v1/organization/members/{user_id}` | `{is_admin?, active?}`. Grant or revoke admin, deactivate, reactivate. Deactivating ends all of the person's sessions and removes their access to every campaign, and keeps their history. An admin may change their own membership. Refuses to leave the organization without an active admin (409) |
 | `GET /api/v1/organization/invitations` | The invitations that are not for a campaign: the bootstrap invitation and admin invitations, each with a status |

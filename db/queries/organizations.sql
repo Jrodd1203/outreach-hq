@@ -67,3 +67,18 @@ FOR UPDATE;
 UPDATE organization_members
 SET is_admin = $3, deactivated_at = $4
 WHERE organization_id = $1 AND user_id = $2;
+
+-- name: GetOrganization :one
+SELECT * FROM organizations
+WHERE id = $1;
+
+-- name: LockOrganization :one
+SELECT * FROM organizations
+WHERE id = $1
+FOR UPDATE;
+
+-- name: UpdateOrganization :one
+UPDATE organizations
+SET name = $2, internal_domains = $3
+WHERE id = $1
+RETURNING *;

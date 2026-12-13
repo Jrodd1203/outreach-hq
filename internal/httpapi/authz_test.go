@@ -208,6 +208,9 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"POST /api/v1/invitations/lookup": public,
 		"POST /api/v1/invitations/accept": signedIn,
 
+		"GET /api/v1/organization":   organizationAdmin,
+		"PATCH /api/v1/organization": organizationAdmin,
+
 		"GET /api/v1/organization/members":             organizationAdmin,
 		"PATCH /api/v1/organization/members/{user_id}": organizationAdmin,
 

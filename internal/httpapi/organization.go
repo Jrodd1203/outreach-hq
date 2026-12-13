@@ -160,3 +160,46 @@ func organizationInvitationResponse(invitation campaign.OrganizationInvitation) 
 		AcceptedAt:    invitation.AcceptedAt,
 	}
 }
+
+// GetOrganization returns the caller's organization.
+func (s *Server) GetOrganization(ctx context.Context, _ apigen.GetOrganizationRequestObject) (apigen.GetOrganizationResponseObject, error) {
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	organization, err := s.campaigns.GetOrganization(ctx, caller.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetOrganization200JSONResponse(organizationResponse(organization)), nil
+}
+
+// UpdateOrganization changes the caller's organization's settings.
+func (s *Server) UpdateOrganization(ctx context.Context, request apigen.UpdateOrganizationRequestObject) (apigen.UpdateOrganizationResponseObject, error) {
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	updated, err := s.campaigns.UpdateOrganization(ctx, caller.UserID, caller.OrganizationID,
+		campaign.OrganizationChange{Name: request.Body.Name, InternalDomains: request.Body.InternalDomains})
+	var invalid *campaign.ValidationError
+	if errors.As(err, &invalid) {
+		return apigen.UpdateOrganization422ApplicationProblemPlusJSONResponse{
+			UnprocessableEntityApplicationProblemPlusJSONResponse: apigen.UnprocessableEntityApplicationProblemPlusJSONResponse(
+				validationProblem(invalid)),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return apigen.UpdateOrganization200JSONResponse(organizationResponse(updated)), nil
+}
+
+func organizationResponse(organization campaign.Organization) apigen.Organization {
+	return apigen.Organization{
+		Id:              organization.ID,
+		Name:            organization.Name,
+		InternalDomains: organization.InternalDomains,
+	}
+}

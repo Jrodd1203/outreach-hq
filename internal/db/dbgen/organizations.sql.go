@@ -79,6 +79,23 @@ func (q *Queries) GetFirstOrganization(ctx context.Context) (Organization, error
 	return i, err
 }
 
+const getOrganization = `-- name: GetOrganization :one
+SELECT id, name, internal_domains, created_at FROM organizations
+WHERE id = $1
+`
+
+func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error) {
+	row := q.db.QueryRow(ctx, getOrganization, id)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InternalDomains,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getOrganizationMember = `-- name: GetOrganizationMember :one
 SELECT organization_id, user_id, is_admin, created_at, deactivated_at FROM organization_members
 WHERE organization_id = $1 AND user_id = $2
@@ -212,6 +229,24 @@ func (q *Queries) LockBootstrap(ctx context.Context) error {
 	return err
 }
 
+const lockOrganization = `-- name: LockOrganization :one
+SELECT id, name, internal_domains, created_at FROM organizations
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (Organization, error) {
+	row := q.db.QueryRow(ctx, lockOrganization, id)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InternalDomains,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const lockOrganizationMember = `-- name: LockOrganizationMember :one
 SELECT organization_id, user_id, is_admin, created_at, deactivated_at FROM organization_members
 WHERE organization_id = $1 AND user_id = $2
@@ -232,6 +267,31 @@ func (q *Queries) LockOrganizationMember(ctx context.Context, arg LockOrganizati
 		&i.IsAdmin,
 		&i.CreatedAt,
 		&i.DeactivatedAt,
+	)
+	return i, err
+}
+
+const updateOrganization = `-- name: UpdateOrganization :one
+UPDATE organizations
+SET name = $2, internal_domains = $3
+WHERE id = $1
+RETURNING id, name, internal_domains, created_at
+`
+
+type UpdateOrganizationParams struct {
+	ID              uuid.UUID
+	Name            string
+	InternalDomains []string
+}
+
+func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
+	row := q.db.QueryRow(ctx, updateOrganization, arg.ID, arg.Name, arg.InternalDomains)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InternalDomains,
+		&i.CreatedAt,
 	)
 	return i, err
 }

@@ -183,6 +183,52 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/organization:
+    get:
+      operationId: getOrganization
+      tags: [organization]
+      summary: The organization's settings
+      description: Organization admins only.
+      responses:
+        "200":
+          description: The organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    patch:
+      operationId: updateOrganization
+      tags: [organization]
+      summary: Change the organization's settings
+      description: |
+        Organization admins only. Fields that are left out are not changed.
+        `internal_domains`, when given, replaces the whole list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationChange"
+      responses:
+        "200":
+          description: The organization as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
   /api/v1/organization/members:
     get:
       operationId: listOrganizationMembers
@@ -771,6 +817,38 @@ components:
     CampaignRole:
       type: string
       enum: [chair, lead]
+
+    Organization:
+      type: object
+      required: [id, name, internal_domains]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        internal_domains:
+          type: array
+          description: |
+            Domains whose addresses belong to the organization itself, so
+            email to them is not counted as outreach. Only listed domains are
+            internal; nothing is inferred. Do not list the domain members send
+            from if it is also a potential sponsor's, such as a university's.
+          items:
+            type: string
+          example: [gdg.example.org]
+
+    OrganizationChange:
+      type: object
+      description: Fields that are left out are not changed.
+      properties:
+        name:
+          type: string
+        internal_domains:
+          type: array
+          description: Replaces the whole list. An empty list clears it.
+          items:
+            type: string
 
     OrganizationMember:
       type: object
