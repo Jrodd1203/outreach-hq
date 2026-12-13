@@ -9,8 +9,13 @@ contract never lists something the server cannot do. This file is the overview: 
 planned surface, conventions, the authorization matrix, and the reasoning. Update both in
 the same change.
 
-In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`, and the
-shared `Problem` error schema.
+In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
+`POST /auth/logout`, `GET /api/v1/me`, the `sessionCookie` security scheme, and the shared
+`Problem` error schema.
+
+`POST /auth/dev-login` is deliberately **not** in the contract. It exists only when the
+server runs with `APP_ENV=development`, takes `{"email": "...", "display_name": "..."}`,
+and signs in as that address with no proof of identity.
 
 Decision references resolve in [DECISIONS.md](DECISIONS.md). Metric names and meanings are
 defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
@@ -23,7 +28,7 @@ defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
 | --- | --- |
 | Base path | `/api/v1` for the JSON API. `/auth` for browser redirects. `/healthz` and `/readyz` for probes |
 | Format | JSON, `snake_case` field names |
-| Authentication | Session cookie set by the sign-in flow. No bearer tokens in V0.1 |
+| Authentication | A cookie named `session`, set by the sign-in flow: `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS. No bearer tokens in V0.1. Every operation requires it unless the contract marks it `security: []` |
 | CSRF | State-changing requests must be same-origin; cross-origin browser requests are rejected with 403 |
 | IDs | UUID strings |
 | Timestamps | RFC 3339 in UTC, for example `2027-01-11T15:04:05Z` |

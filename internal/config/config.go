@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
+	"strings"
 )
 
 // Env is the deployment environment the process runs in.
@@ -27,6 +29,15 @@ type Config struct {
 	// DatabaseURL is a PostgreSQL connection string. It contains a password:
 	// never log it or include it in an error message.
 	DatabaseURL string
+	// BaseURL is the public origin of the application, such as
+	// "https://outreach.example.org". It has no path and no trailing slash.
+	BaseURL string
+}
+
+// SecureCookies reports whether cookies must carry the Secure attribute,
+// which is whenever the application is served over HTTPS.
+func (c Config) SecureCookies() bool {
+	return strings.HasPrefix(c.BaseURL, "https://")
 }
 
 // Load reads configuration through getenv, which has the signature of os.Getenv.
@@ -51,10 +62,40 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("DATABASE_URL is required"))
 	}
 
+	baseURL, err := parseBaseURL(getenv("APP_BASE_URL"), env, getenv("PORT"))
+	if err != nil {
+		errs = append(errs, err)
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
-	return Config{Env: env, HTTPAddr: addr, DatabaseURL: databaseURL}, nil
+	return Config{Env: env, HTTPAddr: addr, DatabaseURL: databaseURL, BaseURL: baseURL}, nil
+}
+
+// parseBaseURL validates APP_BASE_URL. Only development may leave it unset,
+// and production must use HTTPS: session cookies are never sent in the clear.
+func parseBaseURL(raw string, env Env, port string) (string, error) {
+	if raw == "" {
+		if env != EnvDevelopment {
+			return "", errors.New("APP_BASE_URL is required outside development")
+		}
+		if port == "" {
+			port = "8080"
+		}
+		return "http://localhost:" + port, nil
+	}
+
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil, u.Host == "", u.Scheme != "http" && u.Scheme != "https":
+		return "", errors.New("APP_BASE_URL must be an absolute http or https URL such as https://outreach.example.org")
+	case u.Path != "" && u.Path != "/", u.RawQuery != "", u.Fragment != "", u.User != nil:
+		return "", errors.New("APP_BASE_URL must be an origin only: no path, query, fragment, or credentials")
+	case env == EnvProduction && u.Scheme != "https":
+		return "", errors.New("APP_BASE_URL must use https in production")
+	}
+	return u.Scheme + "://" + u.Host, nil
 }
 
 // parseEnv defaults to production so that a deployment missing APP_ENV never

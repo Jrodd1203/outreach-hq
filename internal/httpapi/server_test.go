@@ -28,7 +28,7 @@ func (f fakeDB) Ready(context.Context) error { return f.err }
 
 func TestHealthz(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewRouter(discardLogger(), fakeDB{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -63,7 +63,7 @@ func TestReadyz(t *testing.T) {
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 			rec := httptest.NewRecorder()
-			NewRouter(logger, tt.db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+			NewRouter(Options{Logger: logger, Database: tt.db}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
 			if rec.Code != tt.wantCode {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.wantCode)
@@ -92,7 +92,7 @@ func TestReadyz(t *testing.T) {
 
 func TestHealthzIgnoresDatabaseOutage(t *testing.T) {
 	rec := httptest.NewRecorder()
-	router := NewRouter(discardLogger(), fakeDB{err: errors.New("down")})
+	router := NewRouter(Options{Logger: discardLogger(), Database: fakeDB{err: errors.New("down")}})
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d: liveness must not depend on the database", rec.Code, http.StatusOK)
@@ -100,7 +100,7 @@ func TestHealthzIgnoresDatabaseOutage(t *testing.T) {
 }
 
 func TestRouterRejectsUnknownRoutesAndMethods(t *testing.T) {
-	router := NewRouter(discardLogger(), fakeDB{})
+	router := NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}})
 	tests := []struct {
 		method, path string
 		want         int
@@ -122,7 +122,7 @@ func TestRequestLoggerOmitsQueryString(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz?token=s3cret&q=person@example.com", nil)
-	NewRouter(logger, fakeDB{}).ServeHTTP(httptest.NewRecorder(), req)
+	NewRouter(Options{Logger: logger, Database: fakeDB{}}).ServeHTTP(httptest.NewRecorder(), req)
 
 	out := buf.String()
 	if !strings.Contains(out, `"path":"/healthz"`) || !strings.Contains(out, `"status":200`) {
@@ -171,7 +171,9 @@ func TestServeShutsDownGracefully(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, NewRouter(discardLogger(), fakeDB{}), discardLogger()) }()
+	go func() {
+		done <- Serve(ctx, ln, NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}}), discardLogger())
+	}()
 
 	resp, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil {

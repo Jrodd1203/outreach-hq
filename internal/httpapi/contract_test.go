@@ -44,7 +44,7 @@ func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) apigen.Problem 
 }
 
 func TestOpenAPISpecIsPublished(t *testing.T) {
-	rec := get(t, NewRouter(discardLogger(), fakeDB{}), http.MethodGet, "/api/v1/openapi.yaml")
+	rec := get(t, NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}}), http.MethodGet, "/api/v1/openapi.yaml")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -61,7 +61,7 @@ func TestOpenAPISpecIsPublished(t *testing.T) {
 }
 
 func TestErrorsUseProblemFormat(t *testing.T) {
-	router := NewRouter(discardLogger(), fakeDB{})
+	router := NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}})
 	tests := []struct {
 		name, method, path string
 		want               int
@@ -82,7 +82,7 @@ func TestErrorsUseProblemFormat(t *testing.T) {
 }
 
 func TestResponsesAreNeverCacheable(t *testing.T) {
-	router := NewRouter(discardLogger(), fakeDB{})
+	router := NewRouter(Options{Logger: discardLogger(), Database: fakeDB{}})
 	for _, path := range []string{"/healthz", "/readyz", "/api/v1/openapi.yaml", "/nope"} {
 		rec := get(t, router, http.MethodGet, path)
 		if got := rec.Header().Get("Cache-Control"); got != "no-store" {

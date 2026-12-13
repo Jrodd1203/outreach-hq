@@ -74,3 +74,19 @@ func noStore(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// rejectCrossOrigin is the CSRF defense. It refuses state-changing requests
+// that a browser says came from another origin, so a page on another site
+// cannot act with the user's session cookie. The frontend is served from the
+// same origin as the API, so its own requests always pass.
+//
+// Requests with safe methods (GET, HEAD, OPTIONS) always pass, which is why
+// no GET handler may change state. Non-browser clients send neither header
+// the check relies on and pass too; they hold no cookies to abuse.
+func rejectCrossOrigin() func(http.Handler) http.Handler {
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, http.StatusForbidden, "Cross-origin requests are not allowed.")
+	}))
+	return protection.Handler
+}

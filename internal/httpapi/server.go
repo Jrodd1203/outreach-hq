@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
 )
 
@@ -35,22 +36,43 @@ type ReadinessChecker interface {
 	Ready(ctx context.Context) error
 }
 
+// Options is everything the HTTP layer needs from the rest of the application.
+type Options struct {
+	Logger   *slog.Logger
+	Database ReadinessChecker
+	Auth     *auth.Service
+	// SecureCookies marks cookies HTTPS-only. Set it whenever the app is
+	// served over HTTPS.
+	SecureCookies bool
+	// DevLogin registers POST /auth/dev-login, which signs in without proof
+	// of identity. It must be set only in development.
+	DevLogin bool
+}
+
 // Server holds what handlers need and implements every operation in the contract.
 type Server struct {
-	logger   *slog.Logger
-	database ReadinessChecker
+	logger        *slog.Logger
+	database      ReadinessChecker
+	auth          *auth.Service
+	secureCookies bool
 }
 
 var _ apigen.StrictServerInterface = (*Server)(nil)
 
 // NewRouter builds the application's HTTP handler.
-func NewRouter(logger *slog.Logger, database ReadinessChecker) http.Handler {
-	s := &Server{logger: logger, database: database}
+func NewRouter(opts Options) http.Handler {
+	s := &Server{
+		logger:        opts.Logger,
+		database:      opts.Database,
+		auth:          opts.Auth,
+		secureCookies: opts.SecureCookies,
+	}
 
 	r := chi.NewRouter()
-	r.Use(requestLogger(logger))
-	r.Use(recoverer(logger))
+	r.Use(requestLogger(opts.Logger))
+	r.Use(recoverer(opts.Logger))
 	r.Use(noStore)
+	r.Use(rejectCrossOrigin())
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, http.StatusNotFound, "")
 	})
@@ -58,10 +80,16 @@ func NewRouter(logger *slog.Logger, database ReadinessChecker) http.Handler {
 		writeProblem(w, http.StatusMethodNotAllowed, "")
 	})
 
-	strict := apigen.NewStrictHandlerWithOptions(s, nil, apigen.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc:  s.handleRequestError,
-		ResponseErrorHandlerFunc: s.handleResponseError,
-	})
+	if opts.DevLogin {
+		r.Post("/auth/dev-login", s.handleDevLogin)
+	}
+
+	strict := apigen.NewStrictHandlerWithOptions(s,
+		[]apigen.StrictMiddlewareFunc{s.requireSession},
+		apigen.StrictHTTPServerOptions{
+			RequestErrorHandlerFunc:  s.handleRequestError,
+			ResponseErrorHandlerFunc: s.handleResponseError,
+		})
 	return apigen.HandlerWithOptions(strict, apigen.ChiServerOptions{
 		BaseRouter:       r,
 		ErrorHandlerFunc: s.handleRequestError,

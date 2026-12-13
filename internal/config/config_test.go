@@ -5,17 +5,23 @@ import (
 	"testing"
 )
 
-const testDatabaseURL = "postgres://app:not-a-real-password@localhost:5432/app"
+const (
+	testDatabaseURL = "postgres://app:not-a-real-password@localhost:5432/app"
+	testBaseURL     = "https://outreach.example.org"
+)
 
-// env builds a getenv function. DATABASE_URL is supplied unless the test sets
-// it explicitly, so each case only lists what it is about.
+// env builds a getenv function. DATABASE_URL and APP_BASE_URL are supplied
+// unless the test sets them explicitly, so each case only lists what it is about.
 func env(pairs map[string]string) func(string) string {
 	return func(k string) string {
 		if v, ok := pairs[k]; ok {
 			return v
 		}
-		if k == "DATABASE_URL" {
+		switch k {
+		case "DATABASE_URL":
 			return testDatabaseURL
+		case "APP_BASE_URL":
+			return testBaseURL
 		}
 		return ""
 	}
@@ -30,17 +36,36 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults fail closed to production",
 			env:  map[string]string{},
-			want: Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL},
+			want: Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
 		},
 		{
 			name: "explicit values",
-			env:  map[string]string{"APP_ENV": "development", "PORT": "3000", "DATABASE_URL": "postgres://other/db"},
-			want: Config{Env: EnvDevelopment, HTTPAddr: ":3000", DatabaseURL: "postgres://other/db"},
+			env: map[string]string{
+				"APP_ENV": "development", "PORT": "3000",
+				"DATABASE_URL": "postgres://other/db", "APP_BASE_URL": "http://dev.example.org:3000",
+			},
+			want: Config{
+				Env: EnvDevelopment, HTTPAddr: ":3000",
+				DatabaseURL: "postgres://other/db", BaseURL: "http://dev.example.org:3000",
+			},
 		},
 		{
 			name: "test environment",
 			env:  map[string]string{"APP_ENV": "test"},
-			want: Config{Env: EnvTest, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL},
+			want: Config{Env: EnvTest, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
+		},
+		{
+			name: "development defaults the base URL to localhost on the chosen port",
+			env:  map[string]string{"APP_ENV": "development", "PORT": "3000", "APP_BASE_URL": ""},
+			want: Config{
+				Env: EnvDevelopment, HTTPAddr: ":3000",
+				DatabaseURL: testDatabaseURL, BaseURL: "http://localhost:3000",
+			},
+		},
+		{
+			name: "a trailing slash on the base URL is dropped",
+			env:  map[string]string{"APP_BASE_URL": "https://outreach.example.org/"},
+			want: Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
 		},
 	}
 	for _, tt := range tests {
@@ -68,10 +93,18 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"port zero", map[string]string{"PORT": "0"}, []string{"PORT"}},
 		{"port out of range", map[string]string{"PORT": "70000"}, []string{"PORT"}},
 		{"missing database URL", map[string]string{"DATABASE_URL": ""}, []string{"DATABASE_URL is required"}},
+		{"missing base URL in production", map[string]string{"APP_BASE_URL": ""}, []string{"APP_BASE_URL is required"}},
+		{"missing base URL in test", map[string]string{"APP_ENV": "test", "APP_BASE_URL": ""}, []string{"APP_BASE_URL is required"}},
+		{"plain http in production", map[string]string{"APP_BASE_URL": "http://outreach.example.org"}, []string{"https in production"}},
+		{"base URL without a scheme", map[string]string{"APP_BASE_URL": "outreach.example.org"}, []string{"absolute http or https URL"}},
+		{"base URL with another scheme", map[string]string{"APP_BASE_URL": "ftp://outreach.example.org"}, []string{"absolute http or https URL"}},
+		{"base URL with a path", map[string]string{"APP_BASE_URL": "https://example.org/app"}, []string{"origin only"}},
+		{"base URL with a query", map[string]string{"APP_BASE_URL": "https://example.org?x=1"}, []string{"origin only"}},
+		{"base URL with credentials", map[string]string{"APP_BASE_URL": "https://user:pw@example.org"}, []string{"origin only"}},
 		{
 			"reports every problem at once",
-			map[string]string{"APP_ENV": "staging", "PORT": "-1", "DATABASE_URL": ""},
-			[]string{"APP_ENV", "PORT", "DATABASE_URL"},
+			map[string]string{"APP_ENV": "staging", "PORT": "-1", "DATABASE_URL": "", "APP_BASE_URL": "nope"},
+			[]string{"APP_ENV", "PORT", "DATABASE_URL", "APP_BASE_URL"},
 		},
 	}
 	for _, tt := range tests {
@@ -96,5 +129,20 @@ func TestLoadErrorsNeverContainTheDatabaseURL(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "not-a-real-password") {
 		t.Errorf("error leaked the database URL: %q", err)
+	}
+}
+
+func TestSecureCookiesFollowsTheScheme(t *testing.T) {
+	tests := []struct {
+		baseURL string
+		want    bool
+	}{
+		{"https://outreach.example.org", true},
+		{"http://localhost:8080", false},
+	}
+	for _, tt := range tests {
+		if got := (Config{BaseURL: tt.baseURL}).SecureCookies(); got != tt.want {
+			t.Errorf("SecureCookies() with %s = %v, want %v", tt.baseURL, got, tt.want)
+		}
 	}
 }

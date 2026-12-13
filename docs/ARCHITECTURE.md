@@ -337,7 +337,17 @@ to admins, with its own client credentials and scopes.
 
 ### 7.3 Authorization
 
-Authorization is one policy package and two layers.
+Authorization is one policy package and two layers, on top of one rule that applies to
+every route:
+
+**Layer 0 — a session, unless explicitly public.** The contract declares the session
+requirement globally and public operations opt out with `security: []`. The server
+enforces it from its own list (`publicOperations` in `internal/httpapi/session.go`), keyed
+by operation name, because the code generator does not expose a globally declared
+requirement per operation. An operation that is on neither list is private. A test walks
+every registered route without a session and fails if anything answers other than 401
+without being on the test's own public list, so making a route public takes three
+deliberate edits: the contract, the server list, and the test.
 
 **Layer 1 — route middleware.** Every data route is nested under
 `/api/v1/campaigns/{campaignId}/…`. One middleware loads the caller's membership for that
@@ -485,7 +495,7 @@ exits with a clear message when a required value is missing or malformed.
 | Variable | Purpose |
 | --- | --- |
 | `APP_ENV` | `development`, `test`, or `production` |
-| `APP_BASE_URL` | Public URL; used for redirects and cookie security |
+| `APP_BASE_URL` | Public origin with no path. Decides whether cookies are HTTPS-only and will be used for sign-in redirects. Required outside development; must be `https` in production |
 | `APP_MODE` | `all`, `api`, or `worker` |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `APP_ENCRYPTION_KEY` | Base64-encoded 32-byte key for token encryption |

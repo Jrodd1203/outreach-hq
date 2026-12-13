@@ -61,6 +61,7 @@ func TestServeFailsWhenDatabaseIsUnreachable(t *testing.T) {
 		"postgres://app:hunter2secret@127.0.0.1:%s/db?sslmode=disable&connect_timeout=2", freePort(t))
 	getenv := envFrom(map[string]string{
 		"APP_ENV":      "test",
+		"APP_BASE_URL": "http://localhost",
 		"PORT":         freePort(t),
 		"DATABASE_URL": databaseURL,
 	})
@@ -80,6 +81,7 @@ func TestServeFailsWhenDatabaseIsUnreachable(t *testing.T) {
 func TestMigrateAppliesMigrationsAndCanRunAgain(t *testing.T) {
 	getenv := envFrom(map[string]string{
 		"APP_ENV":      "test",
+		"APP_BASE_URL": "http://localhost",
 		"DATABASE_URL": dbtest.NewDatabase(t),
 	})
 	migrateOnce := func() string {
@@ -105,7 +107,9 @@ func TestMigrateAppliesMigrationsAndCanRunAgain(t *testing.T) {
 func TestMigrateFailsWhenDatabaseIsUnreachable(t *testing.T) {
 	databaseURL := fmt.Sprintf(
 		"postgres://app:hunter2secret@127.0.0.1:%s/db?sslmode=disable&connect_timeout=2", freePort(t))
-	getenv := envFrom(map[string]string{"APP_ENV": "test", "DATABASE_URL": databaseURL})
+	getenv := envFrom(map[string]string{
+		"APP_ENV": "test", "APP_BASE_URL": "http://localhost", "DATABASE_URL": databaseURL,
+	})
 
 	var stderr bytes.Buffer
 	if got := run(context.Background(), []string{"migrate"}, getenv, &stderr); got != 1 {
@@ -122,6 +126,7 @@ func TestServeWarnsWhenMigrationsArePending(t *testing.T) {
 
 	getenv := envFrom(map[string]string{
 		"APP_ENV":      "test",
+		"APP_BASE_URL": "http://localhost",
 		"PORT":         freePort(t),
 		"DATABASE_URL": dbtest.NewDatabase(t), // empty: nothing applied
 	})
@@ -143,6 +148,7 @@ func TestServeStopsWhenContextIsCancelled(t *testing.T) {
 
 	getenv := envFrom(map[string]string{
 		"APP_ENV":      "test",
+		"APP_BASE_URL": "http://localhost",
 		"PORT":         freePort(t),
 		"DATABASE_URL": databaseURL,
 	})

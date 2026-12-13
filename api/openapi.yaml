@@ -10,15 +10,23 @@ info:
   license:
     name: MIT
 
+# Every operation requires a signed-in session unless it says `security: []`.
+# Forgetting to mark an operation therefore makes it private, never public.
+security:
+  - sessionCookie: []
+
 tags:
   - name: operations
     description: Probes and the API contract itself.
+  - name: session
+    description: Signing in and out, and the signed-in user.
 
 paths:
   /healthz:
     get:
       operationId: getHealthz
       tags: [operations]
+      security: []
       summary: Liveness probe
       description: Reports that the process is up. Checks no dependencies.
       responses:
@@ -33,6 +41,7 @@ paths:
     get:
       operationId: getReadyz
       tags: [operations]
+      security: []
       summary: Readiness probe
       description: |
         Reports whether the process can serve requests: the database is
@@ -56,6 +65,7 @@ paths:
     get:
       operationId: getOpenAPISpec
       tags: [operations]
+      security: []
       summary: This document
       responses:
         "200":
@@ -65,8 +75,123 @@ paths:
               schema:
                 type: string
 
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [session]
+      summary: Sign out
+      description: |
+        Ends the current session and clears the session cookie. Succeeds even
+        when there is no session, so signing out twice is harmless.
+      security: []
+      parameters:
+        - name: session
+          in: cookie
+          required: false
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              description: Clears the session cookie.
+              schema:
+                type: string
+
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags: [session]
+      summary: The signed-in user
+      description: |
+        The user's own details and active memberships. A user who has signed in
+        but belongs to nothing yet has a null organization and no campaigns.
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Set by signing in. HttpOnly, SameSite=Lax, and Secure over HTTPS.
+
+  responses:
+    Unauthorized:
+      description: Not signed in, or the session has ended.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+
   schemas:
+    Me:
+      type: object
+      required: [user, organization, campaigns]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        organization:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/OrganizationMembership"
+        campaigns:
+          type: array
+          description: Campaigns the user is an active member of, newest first.
+          items:
+            $ref: "#/components/schemas/CampaignMembership"
+
+    User:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+
+    OrganizationMembership:
+      type: object
+      required: [id, name, is_admin]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        is_admin:
+          type: boolean
+
+    CampaignMembership:
+      type: object
+      required: [id, name, role, archived]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/CampaignRole"
+        archived:
+          type: boolean
+
+    CampaignRole:
+      type: string
+      enum: [chair, lead]
+
     HealthStatus:
       type: object
       required: [status]

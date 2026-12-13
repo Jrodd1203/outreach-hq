@@ -43,9 +43,13 @@ and work only within it.
    synthetic and use reserved domains (`example.com`, `example.org`, `*.example`).
 9. **Never hardcode** organization names, campaign names, people, addresses, dates, or
    targets in code. They are data.
-10. **Authorization is server-side.** Every campaign route sits under
-    `/api/v1/campaigns/{campaign_id}`, every campaign query filters by `campaign_id`, and
-    every new operation declares its policy in the authorization matrix test.
+10. **Authorization is server-side.** Every operation requires a session unless it is
+    marked `security: []` in the contract, listed in `publicOperations`, and listed in the
+    route-walk test; do not make a route public without all three. Every campaign route
+    sits under `/api/v1/campaigns/{campaign_id}`, every campaign query filters by
+    `campaign_id`, and every new operation declares its policy in the authorization
+    matrix test.
+    No `GET` handler may change state: cross-origin `GET` requests are allowed through.
 11. **Response metrics are always labelled observed or reported.** Never add a field or
     label called plain "response rate".
 12. **No frontend visual design decisions** until design input has been supplied

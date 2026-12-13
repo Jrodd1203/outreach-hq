@@ -13,8 +13,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/config"
 	"github.com/Jrodd1203/outreach-hq/internal/db"
+	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi"
 )
 
@@ -94,7 +96,19 @@ func serve(ctx context.Context, getenv func(string) string, logOutput io.Writer)
 		slog.String("env", string(cfg.Env)),
 	)
 
-	router := httpapi.NewRouter(logger, db.Readiness{Pool: pool, Migrator: migrator})
+	devLogin := cfg.Env == config.EnvDevelopment
+	if devLogin {
+		logger.Warn("dev login is enabled: anyone who can reach this server can sign in as anyone")
+	}
+	router := httpapi.NewRouter(httpapi.Options{
+		Logger:   logger,
+		Database: db.Readiness{Pool: pool, Migrator: migrator},
+		Auth: auth.NewService(dbgen.New(pool), auth.Options{
+			AllowDevLogin: devLogin,
+		}),
+		SecureCookies: cfg.SecureCookies(),
+		DevLogin:      devLogin,
+	})
 	return httpapi.Serve(ctx, ln, router, logger)
 }
 
