@@ -17,6 +17,7 @@ runs; no user-facing features exist yet.
 | [docs/API.md](docs/API.md) | HTTP API surface for V0.1 |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Phases, acceptance criteria, Microsoft Graph feasibility test |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Approved decisions, proposed decisions, open questions |
+| [docs/SIGN_IN_SETUP.md](docs/SIGN_IN_SETUP.md) | Connecting Google sign-in, and bringing a person onto a campaign |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents and new contributors |
 
 Start with the open questions in [docs/DECISIONS.md](docs/DECISIONS.md) and Phase 0 in

@@ -312,6 +312,27 @@ the body. V0.2 pipeline stages past "Responded" are set by people (A-18).
 Standard OIDC authorization code flow with PKCE, `state`, and `nonce`, against one
 configured issuer (P-05), using `coreos/go-oidc` for discovery and ID token verification.
 
+The flow is two browser redirects, not API calls:
+
+1. `GET /auth/login` generates a fresh state, nonce, and PKCE verifier, stores them in a
+   ten-minute cookie that scripts cannot read and that is sent only to `/auth`, and
+   redirects to the provider. An optional `return_to` says where to land afterwards; only
+   a path within the application is accepted, so sign-in cannot bounce people elsewhere.
+2. `GET /auth/callback` does nothing unless the `state` in the URL matches the cookie. It
+   then exchanges the code using the verifier, verifies the ID token (signature, issuer,
+   audience, expiry) and its nonce, signs the person in, and redirects. The cookie is
+   cleared on every outcome, so an attempt is used once.
+
+Any failure lands the browser on `/sign-in?error=` with a short code (`cancelled`,
+`expired`, `invalid`, `failed`, `no_email`, `unavailable`). The provider's own error text
+is never shown or reflected. The cause is logged without the code, tokens, or address.
+
+The provider is contacted lazily and failures are not remembered: the application starts
+when the provider is unreachable, and sign-in works as soon as it is back.
+
+`/auth/callback` is the one `GET` route that changes state, because a provider can only
+redirect. The state check is what makes that safe.
+
 - A user is identified by `(issuer, subject)`. Email is a display attribute and an
   invitation hint, never the identity key. Two accounts that share an address are two users.
 - Signing in creates the user on first use and refreshes their email, name, and
@@ -519,7 +540,7 @@ exits with a clear message when a required value is missing or malformed.
 | `APP_MODE` | `all`, `api`, or `worker` |
 | `DATABASE_URL` | PostgreSQL connection string |
 | `APP_ENCRYPTION_KEY` | Base64-encoded 32-byte key for token encryption |
-| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Sign-in provider |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Sign-in provider. All three or none; required in production. The redirect URI to register with the provider is `APP_BASE_URL` followed by `/auth/callback` |
 | `MSGRAPH_CLIENT_ID`, `MSGRAPH_CLIENT_SECRET`, `MSGRAPH_TENANT` | Mailbox connection. Optional; without them only the fake provider is offered |
 | `SYNC_INTERVAL` | Default `5m` |
 

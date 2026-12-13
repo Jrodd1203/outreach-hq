@@ -331,7 +331,7 @@ the V0.2 company and pipeline model and on human confirmation. They are not in V
 | U6 | Multi-organization: one shared service or one deployment each | One organization per deployment; schema keeps the organization boundary (P-07) |
 | U7 | What leads may see about the team | Team totals only, no per-lead breakdown (P-22, Q-05) |
 | U8 | What "internal" means when leads use university addresses | Explicit addresses and configured domains only (P-23) |
-| U9 | Which identity provider users sign in with | One configured OIDC issuer per deployment; Google suggested for this team (P-05, Q-03) |
+| U9 | Which identity provider users sign in with | One configured OIDC issuer per deployment. Decided: Google, with each person's own Google account (P-05) |
 | U10 | Whether chairs do outreach and have targets | Targets can be set for any member; the campaign default applies to leads only (Q-07) |
 | U11 | The "Closed" pipeline stage versus "Declined" and "Confirmed" | Deferred to V0.2 (Q-13) |
 

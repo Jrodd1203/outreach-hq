@@ -32,6 +32,25 @@ type Config struct {
 	// BaseURL is the public origin of the application, such as
 	// "https://outreach.example.org". It has no path and no trailing slash.
 	BaseURL string
+
+	// The three OIDC values identify this application to the identity
+	// provider people sign in with. They are all set or all empty.
+	OIDCIssuerURL string
+	OIDCClientID  string
+	// OIDCClientSecret is a secret: never log it or put it in an error message.
+	OIDCClientSecret string
+}
+
+// OIDCConfigured reports whether an identity provider is configured, and so
+// whether people can sign in through one.
+func (c Config) OIDCConfigured() bool {
+	return c.OIDCIssuerURL != ""
+}
+
+// OIDCRedirectURL is where the identity provider sends the browser back to.
+// It must be registered with the provider exactly as returned here.
+func (c Config) OIDCRedirectURL() string {
+	return c.BaseURL + "/auth/callback"
 }
 
 // SecureCookies reports whether cookies must carry the Secure attribute,
@@ -67,10 +86,57 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, err)
 	}
 
+	issuer, clientID, clientSecret := getenv("OIDC_ISSUER_URL"), getenv("OIDC_CLIENT_ID"), getenv("OIDC_CLIENT_SECRET")
+	if err := checkOIDC(issuer, clientID, clientSecret, env); err != nil {
+		errs = append(errs, err)
+	}
+
 	if len(errs) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration: %w", errors.Join(errs...))
 	}
-	return Config{Env: env, HTTPAddr: addr, DatabaseURL: databaseURL, BaseURL: baseURL}, nil
+	return Config{
+		Env:              env,
+		HTTPAddr:         addr,
+		DatabaseURL:      databaseURL,
+		BaseURL:          baseURL,
+		OIDCIssuerURL:    strings.TrimRight(issuer, "/"),
+		OIDCClientID:     clientID,
+		OIDCClientSecret: clientSecret,
+	}, nil
+}
+
+// checkOIDC validates the identity provider settings. They come as a set:
+// some but not all is a mistake. Production must have them, because without
+// an identity provider nobody can sign in. The issuer must use HTTPS except
+// in development and test, where a local stand-in is allowed.
+//
+// The returned errors name variables and never include the client secret.
+func checkOIDC(issuer, clientID, clientSecret string, env Env) error {
+	set := 0
+	for _, v := range []string{issuer, clientID, clientSecret} {
+		if v != "" {
+			set++
+		}
+	}
+	switch {
+	case set == 0 && env == EnvProduction:
+		return errors.New("OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET are required in production")
+	case set == 0:
+		return nil
+	case set != 3:
+		return errors.New("OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET must be set together")
+	}
+
+	u, err := url.Parse(issuer)
+	switch {
+	case err != nil, u.Host == "", u.Scheme != "http" && u.Scheme != "https":
+		return errors.New("OIDC_ISSUER_URL must be an absolute URL such as https://accounts.google.com")
+	case u.RawQuery != "", u.Fragment != "", u.User != nil:
+		return errors.New("OIDC_ISSUER_URL must not have a query, fragment, or credentials")
+	case env == EnvProduction && u.Scheme != "https":
+		return errors.New("OIDC_ISSUER_URL must use https in production")
+	}
+	return nil
 }
 
 // parseBaseURL validates APP_BASE_URL. Only development may leave it unset,

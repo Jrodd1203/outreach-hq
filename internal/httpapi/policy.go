@@ -41,8 +41,11 @@ var routePolicy = map[string]requirement{
 	"GET /readyz":              public,
 	"GET /api/v1/openapi.yaml": public,
 
-	"POST /auth/logout":    public,
-	"POST /auth/dev-login": public, // registered only in development
+	"GET /api/v1/sign-in-options": public,
+	"GET /auth/login":             public, // registered only with an identity provider
+	"GET /auth/callback":          public, // registered only with an identity provider
+	"POST /auth/logout":           public,
+	"POST /auth/dev-login":        public, // registered only in development
 
 	"GET /api/v1/me": signedIn,
 

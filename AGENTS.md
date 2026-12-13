@@ -51,6 +51,7 @@ and work only within it.
     under `/api/v1/campaigns/{campaign_id}` and every campaign query filters by
     `campaign_id`. A public route must also be marked `security: []` in the contract.
     No `GET` handler may change state: cross-origin `GET` requests are allowed through.
+    The one exception is `/auth/callback`, which is protected by the sign-in `state` check.
 11. **Response metrics are always labelled observed or reported.** Never add a field or
     label called plain "response rate".
 12. **No frontend visual design decisions** until design input has been supplied

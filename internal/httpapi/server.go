@@ -56,6 +56,11 @@ type Options struct {
 	// DevLogin registers POST /auth/dev-login, which signs in without proof
 	// of identity. It must be set only in development.
 	DevLogin bool
+	// IdentityProvider registers GET /auth/login and GET /auth/callback.
+	// Leave it unset when no identity provider is configured. Do not assign
+	// a nil *auth.OIDC to it: an interface holding a nil pointer is not nil,
+	// and the routes would be registered with nothing behind them.
+	IdentityProvider IdentityProvider
 }
 
 // Server holds what handlers need and implements every operation in the contract.
@@ -67,6 +72,9 @@ type Server struct {
 	auditLog      *audit.Log
 	baseURL       string
 	secureCookies bool
+	devLogin      bool
+	// identityProvider is nil when none is configured.
+	identityProvider IdentityProvider
 }
 
 var _ apigen.StrictServerInterface = (*Server)(nil)
@@ -81,6 +89,9 @@ func NewRouter(opts Options) http.Handler {
 		auditLog:      opts.AuditLog,
 		baseURL:       opts.BaseURL,
 		secureCookies: opts.SecureCookies,
+		devLogin:      opts.DevLogin,
+
+		identityProvider: opts.IdentityProvider,
 	}
 
 	r := chi.NewRouter()
@@ -99,6 +110,10 @@ func NewRouter(opts Options) http.Handler {
 
 	if opts.DevLogin {
 		r.Post("/auth/dev-login", s.handleDevLogin)
+	}
+	if s.identityProvider != nil {
+		r.Get("/auth/login", s.handleLogin)
+		r.Get("/auth/callback", s.handleCallback)
 	}
 
 	strict := apigen.NewStrictHandlerWithOptions(s, nil, apigen.StrictHTTPServerOptions{

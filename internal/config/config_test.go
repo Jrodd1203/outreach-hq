@@ -8,7 +8,25 @@ import (
 const (
 	testDatabaseURL = "postgres://app:not-a-real-password@localhost:5432/app"
 	testBaseURL     = "https://outreach.example.org"
+	testIssuer      = "https://accounts.example"
+	// A stand-in secret, recognizable if it ever shows up where it must not.
+	testClientSecret = "not-a-real-client-secret"
 )
+
+// withOIDC returns c with the identity provider settings the env helper supplies.
+func withOIDC(c Config) Config {
+	c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret = testIssuer, "test-client-id", testClientSecret
+	return c
+}
+
+// noOIDC is the three identity provider variables, all unset.
+func noOIDC(extra map[string]string) map[string]string {
+	env := map[string]string{"OIDC_ISSUER_URL": "", "OIDC_CLIENT_ID": "", "OIDC_CLIENT_SECRET": ""}
+	for k, v := range extra {
+		env[k] = v
+	}
+	return env
+}
 
 // env builds a getenv function. DATABASE_URL and APP_BASE_URL are supplied
 // unless the test sets them explicitly, so each case only lists what it is about.
@@ -22,6 +40,12 @@ func env(pairs map[string]string) func(string) string {
 			return testDatabaseURL
 		case "APP_BASE_URL":
 			return testBaseURL
+		case "OIDC_ISSUER_URL":
+			return testIssuer
+		case "OIDC_CLIENT_ID":
+			return "test-client-id"
+		case "OIDC_CLIENT_SECRET":
+			return testClientSecret
 		}
 		return ""
 	}
@@ -36,7 +60,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults fail closed to production",
 			env:  map[string]string{},
-			want: Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
+			want: withOIDC(Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL}),
 		},
 		{
 			name: "explicit values",
@@ -44,28 +68,28 @@ func TestLoad(t *testing.T) {
 				"APP_ENV": "development", "PORT": "3000",
 				"DATABASE_URL": "postgres://other/db", "APP_BASE_URL": "http://dev.example.org:3000",
 			},
-			want: Config{
+			want: withOIDC(Config{
 				Env: EnvDevelopment, HTTPAddr: ":3000",
 				DatabaseURL: "postgres://other/db", BaseURL: "http://dev.example.org:3000",
-			},
+			}),
 		},
 		{
 			name: "test environment",
 			env:  map[string]string{"APP_ENV": "test"},
-			want: Config{Env: EnvTest, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
+			want: withOIDC(Config{Env: EnvTest, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL}),
 		},
 		{
 			name: "development defaults the base URL to localhost on the chosen port",
 			env:  map[string]string{"APP_ENV": "development", "PORT": "3000", "APP_BASE_URL": ""},
-			want: Config{
+			want: withOIDC(Config{
 				Env: EnvDevelopment, HTTPAddr: ":3000",
 				DatabaseURL: testDatabaseURL, BaseURL: "http://localhost:3000",
-			},
+			}),
 		},
 		{
 			name: "a trailing slash on the base URL is dropped",
 			env:  map[string]string{"APP_BASE_URL": "https://outreach.example.org/"},
-			want: Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL},
+			want: withOIDC(Config{Env: EnvProduction, HTTPAddr: ":8080", DatabaseURL: testDatabaseURL, BaseURL: testBaseURL}),
 		},
 	}
 	for _, tt := range tests {
@@ -144,5 +168,80 @@ func TestSecureCookiesFollowsTheScheme(t *testing.T) {
 		if got := (Config{BaseURL: tt.baseURL}).SecureCookies(); got != tt.want {
 			t.Errorf("SecureCookies() with %s = %v, want %v", tt.baseURL, got, tt.want)
 		}
+	}
+}
+
+func TestLoadIdentityProviderSettings(t *testing.T) {
+	t.Run("development and test may run without an identity provider", func(t *testing.T) {
+		for _, env := range []string{"development", "test"} {
+			cfg, err := Load(envFromMap(noOIDC(map[string]string{"APP_ENV": env})))
+			if err != nil {
+				t.Fatalf("%s: Load() error = %v", env, err)
+			}
+			if cfg.OIDCConfigured() {
+				t.Errorf("%s: OIDCConfigured() = true with nothing set", env)
+			}
+		}
+	})
+
+	t.Run("a configured provider is reported, with the callback address derived from the base URL", func(t *testing.T) {
+		cfg, err := Load(env(map[string]string{"OIDC_ISSUER_URL": "https://accounts.example/"}))
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if !cfg.OIDCConfigured() || cfg.OIDCIssuerURL != "https://accounts.example" {
+			t.Errorf("issuer = %q, configured = %v; want the issuer without its trailing slash", cfg.OIDCIssuerURL, cfg.OIDCConfigured())
+		}
+		if got, want := cfg.OIDCRedirectURL(), "https://outreach.example.org/auth/callback"; got != want {
+			t.Errorf("OIDCRedirectURL() = %q, want %q", got, want)
+		}
+	})
+
+	rejected := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"production without an identity provider", noOIDC(nil), "required in production"},
+		{"only the issuer", noOIDC(map[string]string{"APP_ENV": "test", "OIDC_ISSUER_URL": testIssuer}), "must be set together"},
+		{"no secret", map[string]string{"OIDC_CLIENT_SECRET": ""}, "must be set together"},
+		{"no client ID", map[string]string{"OIDC_CLIENT_ID": ""}, "must be set together"},
+		{"an issuer that is not a URL", map[string]string{"OIDC_ISSUER_URL": "accounts.example"}, "must be an absolute URL"},
+		{"an issuer over plain http in production", map[string]string{"OIDC_ISSUER_URL": "http://accounts.example"}, "https in production"},
+		{"an issuer with a query", map[string]string{"OIDC_ISSUER_URL": "https://accounts.example?x=1"}, "must not have a query"},
+	}
+	for _, tt := range rejected {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(env(tt.env))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Load() error = %v, want it to contain %q", err, tt.want)
+			}
+			if strings.Contains(err.Error(), testClientSecret) {
+				t.Errorf("error leaked the client secret: %q", err)
+			}
+		})
+	}
+
+	t.Run("a local stand-in over plain http is allowed outside production", func(t *testing.T) {
+		if _, err := Load(env(map[string]string{"APP_ENV": "test", "OIDC_ISSUER_URL": "http://127.0.0.1:9999"})); err != nil {
+			t.Errorf("Load() error = %v, want nil", err)
+		}
+	})
+}
+
+// envFromMap builds a getenv that supplies only what is in pairs, plus the
+// database and base URLs every configuration needs.
+func envFromMap(pairs map[string]string) func(string) string {
+	return func(k string) string {
+		if v, ok := pairs[k]; ok {
+			return v
+		}
+		switch k {
+		case "DATABASE_URL":
+			return testDatabaseURL
+		case "APP_BASE_URL":
+			return testBaseURL
+		}
+		return ""
 	}
 }

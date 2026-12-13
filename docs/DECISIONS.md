@@ -87,11 +87,20 @@ The source row is marked removed. A chair can mark the message `unrelated` if it
 
 ### Identity, access, tenancy
 
-**P-05 — Sign-in through one configured OpenID Connect issuer per deployment, separate from the mailbox OAuth connection.**
+**P-05 — Sign-in through one configured OpenID Connect issuer per deployment, separate from the mailbox OAuth connection. *Approved 2026-12-12, with Google.***
 Google is suggested for GDG USF: every member has a Google account, basic sign-in scopes
 need no verification, and Google's issuer works with standard OIDC discovery. The mailbox
 connection stays Microsoft. No password storage, no account linking, no second provider.
-Depends on Q-03.
+Q-03 was answered on 2026-12-12: Google, with each person's own Google account, which may
+be a personal Gmail address. Leads keep sending outreach from their university Outlook
+addresses, registered as sender aliases. Microsoft sign-in with university accounts was
+rejected because the university may block it, it needs tenant-specific setup, and
+Microsoft usually does not say whether an address is verified, which would disable the
+invitation address check. Two accepted costs: someone who leaves must be deactivated by
+an admin, since their Google account lives on; and changing provider later makes everyone
+a new user who must be invited again. Setup is in SIGN_IN_SETUP.md.
+Implemented with `coreos/go-oidc` and `golang.org/x/oauth2`, the two additions the
+architecture planned for; tests run against a fake provider in `internal/auth/oidctest`.
 Signing in creates a user with no memberships; only accepting an invitation grants
 anything. A chair must therefore invite the address the person signs in with: when the
 provider has verified a user's address, it has to match the invitation's.
@@ -214,7 +223,7 @@ Ordered by urgency.
 | Q-16 | Who is building this, and how many hours per week are available through January? | Sets whether the proposed dates are realistic | Schedule |
 | Q-11 | When did HackUSF 2027 outreach start, and where are the existing CC'd emails? Is there an existing tracker or spreadsheet? | Sets the campaign start date and whether a backlog can be imported by moving mail into the tracking mailbox | Phase 3 |
 | Q-04 | Which addresses do leads send outreach from: university accounts, personal Gmail, a shared GDG address? | Each must be registered as an alias or its mail is unattributed | Phase 2 testing, launch |
-| Q-03 | Which identity provider for sign-in: Google (suggested) or Microsoft with university accounts? | Microsoft sign-in in a university tenant may hit the same consent restrictions as the mailbox | Phase 1 |
+| Q-03 | ~~Which identity provider for sign-in: Google (suggested) or Microsoft with university accounts?~~ | **Resolved 2026-12-12: Google.** See P-05 | — |
 | Q-02 | Only if P-01 is rejected: does university IT policy allow a third-party app to read a student's university mailbox, and will IT grant admin consent? | Likely a hard stop for the chair-mailbox approach | Phase 3 |
 | Q-08 | Is storing subject lines acceptable? Have leads been told that CC'd emails are processed by a tool that reports on their activity? | Privacy expectations of volunteers and sponsors | Launch |
 | Q-05 | May leads see team totals? A leaderboard? Who contacted a given address? | Drives lead-facing API scoping | Phase 4 |
@@ -235,3 +244,4 @@ Ordered by urgency.
 | Date | Change |
 | --- | --- |
 | 2026-12-12 | Initial log created during architecture planning. Approved entries taken from the project brief; proposed entries and open questions from the requirements analysis |
+| 2026-12-12 | Q-03 resolved: sign-in uses Google with each person's own Google account. P-05 approved |

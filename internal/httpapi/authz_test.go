@@ -197,11 +197,14 @@ func TestAuthorizationMatrix(t *testing.T) {
 	}
 
 	routes := map[string]requirement{
-		"GET /healthz":             public,
-		"GET /readyz":              public,
-		"GET /api/v1/openapi.yaml": public,
-		"POST /auth/logout":        public,
-		"POST /auth/dev-login":     public,
+		"GET /healthz":                public,
+		"GET /readyz":                 public,
+		"GET /api/v1/openapi.yaml":    public,
+		"GET /api/v1/sign-in-options": public,
+		"GET /auth/login":             public,
+		"GET /auth/callback":          public,
+		"POST /auth/logout":           public,
+		"POST /auth/dev-login":        public,
 
 		"GET /api/v1/me": signedIn,
 

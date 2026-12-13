@@ -16,6 +16,7 @@ import (
 
 	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
+	"github.com/Jrodd1203/outreach-hq/internal/auth/oidctest"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
 	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
@@ -29,6 +30,8 @@ type app struct {
 	pool      *pgxpool.Pool
 	campaigns *campaign.Service
 	logs      *bytes.Buffer
+	// idp is the fake identity provider the app signs people in through.
+	idp *oidctest.Provider
 }
 
 func newApp(t *testing.T, configure func(*Options)) app {
@@ -36,11 +39,18 @@ func newApp(t *testing.T, configure func(*Options)) app {
 	pool := dbtest.NewPool(t)
 	logs := &bytes.Buffer{}
 
+	idp := oidctest.New(t)
 	opts := Options{
 		Logger:   slog.New(slog.NewJSONHandler(logs, nil)),
 		Database: fakeDB{},
 		DevLogin: true,
 		BaseURL:  "https://outreach.example.org",
+		IdentityProvider: auth.NewOIDC(auth.OIDCConfig{
+			IssuerURL:    idp.Issuer(),
+			ClientID:     idp.ClientID,
+			ClientSecret: idp.ClientSecret,
+			RedirectURL:  "https://outreach.example.org/auth/callback",
+		}),
 	}
 	if configure != nil {
 		configure(&opts)
@@ -49,7 +59,7 @@ func newApp(t *testing.T, configure func(*Options)) app {
 	opts.Campaigns = campaign.NewService(pool, campaign.Options{})
 	opts.AuditLog = audit.NewLog(pool)
 
-	return app{handler: NewRouter(opts), pool: pool, campaigns: opts.Campaigns, logs: logs}
+	return app{handler: NewRouter(opts), pool: pool, campaigns: opts.Campaigns, logs: logs, idp: idp}
 }
 
 // do sends one request. body may be nil; cookies are sent as given.

@@ -400,6 +400,16 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// SignInOptions defines model for SignInOptions.
+type SignInOptions struct {
+	// DevLogin Whether `POST /auth/dev-login` is available. True only when the
+	// server runs in development.
+	DevLogin bool `json:"dev_login"`
+
+	// IdentityProvider Whether `/auth/login` is available.
+	IdentityProvider bool `json:"identity_provider"`
+}
+
 // User defines model for User.
 type User struct {
 	DisplayName string             `json:"display_name"`
@@ -584,6 +594,9 @@ type ServerInterface interface {
 	// UpdateOrganizationMember Grant or revoke admin, or deactivate or reactivate someone
 	// (PATCH /api/v1/organization/members/{user_id})
 	UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID)
+	// GetSignInOptions Ways of signing in
+	// (GET /api/v1/sign-in-options)
+	GetSignInOptions(w http.ResponseWriter, r *http.Request)
 	// Logout Sign out
 	// (POST /auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request, params LogoutParams)
@@ -739,6 +752,12 @@ func (_ Unimplemented) ListOrganizationMembers(w http.ResponseWriter, r *http.Re
 // UpdateOrganizationMember Grant or revoke admin, or deactivate or reactivate someone
 // (PATCH /api/v1/organization/members/{user_id})
 func (_ Unimplemented) UpdateOrganizationMember(w http.ResponseWriter, r *http.Request, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSignInOptions Ways of signing in
+// (GET /api/v1/sign-in-options)
+func (_ Unimplemented) GetSignInOptions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1407,6 +1426,20 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMember(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetSignInOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetSignInOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignInOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Logout operation middleware
 func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
 
@@ -1592,6 +1625,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/openapi.yaml", wrapper.GetOpenAPISpec)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sign-in-options", wrapper.GetSignInOptions)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/auth/logout", wrapper.Logout)
@@ -3550,6 +3586,27 @@ func (response UpdateOrganizationMember409ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetSignInOptionsRequestObject struct {
+}
+
+type GetSignInOptionsResponseObject interface {
+	VisitGetSignInOptionsResponse(w http.ResponseWriter) error
+}
+
+type GetSignInOptions200JSONResponse SignInOptions
+
+func (response GetSignInOptions200JSONResponse) VisitGetSignInOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LogoutRequestObject struct {
 	Params LogoutParams
 }
@@ -3710,6 +3767,9 @@ type StrictServerInterface interface {
 	// UpdateOrganizationMember Grant or revoke admin, or deactivate or reactivate someone
 	// (PATCH /api/v1/organization/members/{user_id})
 	UpdateOrganizationMember(ctx context.Context, request UpdateOrganizationMemberRequestObject) (UpdateOrganizationMemberResponseObject, error)
+	// GetSignInOptions Ways of signing in
+	// (GET /api/v1/sign-in-options)
+	GetSignInOptions(ctx context.Context, request GetSignInOptionsRequestObject) (GetSignInOptionsResponseObject, error)
 	// Logout Sign out
 	// (POST /auth/logout)
 	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
@@ -4434,6 +4494,30 @@ func (sh *strictHandler) UpdateOrganizationMember(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationMemberResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignInOptions operation middleware
+func (sh *strictHandler) GetSignInOptions(w http.ResponseWriter, r *http.Request) {
+	var request GetSignInOptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignInOptions(ctx, request.(GetSignInOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignInOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignInOptionsResponseObject); ok {
+		if err := validResponse.VisitGetSignInOptionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

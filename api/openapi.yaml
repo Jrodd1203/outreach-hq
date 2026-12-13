@@ -84,6 +84,28 @@ paths:
               schema:
                 type: string
 
+  /api/v1/sign-in-options:
+    get:
+      operationId: getSignInOptions
+      tags: [session]
+      summary: Ways of signing in
+      description: |
+        What the sign-in page should offer. Signing in through the identity
+        provider is a browser redirect, not an API call: send the browser to
+        `/auth/login`, optionally with `?return_to=` and a path within this
+        application to land on afterwards. The provider sends the browser back
+        to `/auth/callback`, which sets the session cookie. If signing in
+        fails, the browser lands on `/sign-in?error=` with one of `cancelled`,
+        `expired`, `invalid`, `failed`, `no_email`, or `unavailable`.
+      security: []
+      responses:
+        "200":
+          description: The available ways of signing in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInOptions"
+
   /auth/logout:
     post:
       operationId: logout
@@ -891,6 +913,19 @@ components:
             $ref: "#/components/schemas/Problem"
 
   schemas:
+    SignInOptions:
+      type: object
+      required: [identity_provider, dev_login]
+      properties:
+        identity_provider:
+          type: boolean
+          description: Whether `/auth/login` is available.
+        dev_login:
+          type: boolean
+          description: |
+            Whether `POST /auth/dev-login` is available. True only when the
+            server runs in development.
+
     Me:
       type: object
       required: [user, organization, campaigns]

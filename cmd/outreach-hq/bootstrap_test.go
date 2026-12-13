@@ -22,9 +22,12 @@ func migratedEnv(t *testing.T) (func(string) string, *pgxpool.Pool) {
 	t.Helper()
 	databaseURL := dbtest.NewDatabase(t)
 	getenv := envFrom(map[string]string{
-		"APP_ENV":      "production",
-		"APP_BASE_URL": "https://outreach.example.org",
-		"DATABASE_URL": databaseURL,
+		"APP_ENV":            "production",
+		"APP_BASE_URL":       "https://outreach.example.org",
+		"OIDC_ISSUER_URL":    "https://accounts.example",
+		"OIDC_CLIENT_ID":     "test-client-id",
+		"OIDC_CLIENT_SECRET": "not-a-real-client-secret",
+		"DATABASE_URL":       databaseURL,
 	})
 
 	var stderr bytes.Buffer
@@ -157,9 +160,12 @@ func TestBootstrapUsageErrors(t *testing.T) {
 
 func TestBootstrapRequiresAMigratedDatabase(t *testing.T) {
 	getenv := envFrom(map[string]string{
-		"APP_ENV":      "production",
-		"APP_BASE_URL": "https://outreach.example.org",
-		"DATABASE_URL": dbtest.NewDatabase(t), // empty: nothing applied
+		"APP_ENV":            "production",
+		"APP_BASE_URL":       "https://outreach.example.org",
+		"OIDC_ISSUER_URL":    "https://accounts.example",
+		"OIDC_CLIENT_ID":     "test-client-id",
+		"OIDC_CLIENT_SECRET": "not-a-real-client-secret",
+		"DATABASE_URL":       dbtest.NewDatabase(t), // empty: nothing applied
 	})
 
 	var stdout, stderr bytes.Buffer

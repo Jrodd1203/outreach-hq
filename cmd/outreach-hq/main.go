@@ -149,17 +149,31 @@ func serve(ctx context.Context, inv invocation) error {
 	if devLogin {
 		logger.Warn("dev login is enabled: anyone who can reach this server can sign in as anyone")
 	}
+	// Left nil without configuration, so the sign-in routes are not registered.
+	var identityProvider httpapi.IdentityProvider
+	if cfg.OIDCConfigured() {
+		identityProvider = auth.NewOIDC(auth.OIDCConfig{
+			IssuerURL:    cfg.OIDCIssuerURL,
+			ClientID:     cfg.OIDCClientID,
+			ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL:  cfg.OIDCRedirectURL(),
+		})
+	} else {
+		logger.Warn("no identity provider is configured: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET are unset")
+	}
+
 	router := httpapi.NewRouter(httpapi.Options{
 		Logger:   logger,
 		Database: db.Readiness{Pool: pool, Migrator: migrator},
 		Auth: auth.NewService(dbgen.New(pool), auth.Options{
 			AllowDevLogin: devLogin,
 		}),
-		Campaigns:     campaign.NewService(pool, campaign.Options{}),
-		AuditLog:      audit.NewLog(pool),
-		BaseURL:       cfg.BaseURL,
-		SecureCookies: cfg.SecureCookies(),
-		DevLogin:      devLogin,
+		Campaigns:        campaign.NewService(pool, campaign.Options{}),
+		AuditLog:         audit.NewLog(pool),
+		BaseURL:          cfg.BaseURL,
+		SecureCookies:    cfg.SecureCookies(),
+		DevLogin:         devLogin,
+		IdentityProvider: identityProvider,
 	})
 	return httpapi.Serve(ctx, ln, router, logger)
 }

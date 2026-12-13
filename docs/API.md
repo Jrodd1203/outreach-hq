@@ -9,7 +9,13 @@ contract never lists something the server cannot do. This file is the overview: 
 planned surface, conventions, the authorization matrix, and the reasoning. Update both in
 the same change.
 
+`GET /auth/login` and `GET /auth/callback` are also outside the contract: they are browser
+redirects, not API operations. Invitation tokens never travel through them. The frontend
+keeps the token from the invitation link, sends the person to `/auth/login?return_to=/invite`,
+and posts the token to the accept endpoint once they are back and signed in.
+
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
+`GET /api/v1/sign-in-options`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
 `POST /api/v1/invitations/accept`, `GET` and `PATCH /api/v1/organization`,
 `GET /api/v1/organization/audit-log`, `GET …/audit-log`,
@@ -119,8 +125,9 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /auth/login` | Starts OIDC sign-in. Optional `?invite=` carries an invitation token through the flow |
-| `GET /auth/callback` | Completes sign-in, creates the session, redirects into the app |
+| `GET /auth/login` | Starts sign-in by redirecting to the identity provider. Optional `?return_to=` names a path within the application to land on afterwards. Exists only when an identity provider is configured |
+| `GET /auth/callback` | Where the provider sends the browser back. Verifies the answer, sets the session cookie, and redirects to `return_to` or `/`. On failure redirects to `/sign-in?error=` with a short code |
+| `GET /api/v1/sign-in-options` | Public. Which ways of signing in the sign-in page should offer: `{identity_provider, dev_login}` |
 | `POST /auth/logout` | Deletes the session |
 | `POST /auth/dev-login` | Development only. Signs in as a seeded user. Not registered outside `APP_ENV=development` |
 | `GET /api/v1/me` | The signed-in user, organization membership, admin flag, and campaign memberships with roles |
