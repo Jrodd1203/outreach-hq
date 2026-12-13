@@ -37,30 +37,6 @@ func (e CampaignAccess) Valid() bool {
 	}
 }
 
-// Defines values for CampaignInvitationStatus.
-const (
-	Accepted CampaignInvitationStatus = "accepted"
-	Expired  CampaignInvitationStatus = "expired"
-	Pending  CampaignInvitationStatus = "pending"
-	Revoked  CampaignInvitationStatus = "revoked"
-)
-
-// Valid indicates whether the value is a known member of the CampaignInvitationStatus enum.
-func (e CampaignInvitationStatus) Valid() bool {
-	switch e {
-	case Accepted:
-		return true
-	case Expired:
-		return true
-	case Pending:
-		return true
-	case Revoked:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for CampaignRole.
 const (
 	CampaignRoleChair CampaignRole = "chair"
@@ -100,6 +76,30 @@ func (e HealthStatusStatus) Valid() bool {
 	}
 }
 
+// Defines values for InvitationStatus.
+const (
+	Accepted InvitationStatus = "accepted"
+	Expired  InvitationStatus = "expired"
+	Pending  InvitationStatus = "pending"
+	Revoked  InvitationStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the InvitationStatus enum.
+func (e InvitationStatus) Valid() bool {
+	switch e {
+	case Accepted:
+		return true
+	case Expired:
+		return true
+	case Pending:
+		return true
+	case Revoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Campaign defines model for Campaign.
 type Campaign struct {
 	// Access What the caller may do in a campaign. `admin` is an organization
@@ -129,18 +129,15 @@ type CampaignAccess string
 
 // CampaignInvitation defines model for CampaignInvitation.
 type CampaignInvitation struct {
-	AcceptedAt    *time.Time               `json:"accepted_at"`
-	CreatedAt     time.Time                `json:"created_at"`
-	Email         string                   `json:"email"`
-	ExpiresAt     time.Time                `json:"expires_at"`
-	Id            openapi_types.UUID       `json:"id"`
-	InvitedByName *string                  `json:"invited_by_name"`
-	Role          CampaignRole             `json:"role"`
-	Status        CampaignInvitationStatus `json:"status"`
+	AcceptedAt    *time.Time         `json:"accepted_at"`
+	CreatedAt     time.Time          `json:"created_at"`
+	Email         string             `json:"email"`
+	ExpiresAt     time.Time          `json:"expires_at"`
+	Id            openapi_types.UUID `json:"id"`
+	InvitedByName *string            `json:"invited_by_name"`
+	Role          CampaignRole       `json:"role"`
+	Status        InvitationStatus   `json:"status"`
 }
-
-// CampaignInvitationStatus defines model for CampaignInvitation.Status.
-type CampaignInvitationStatus string
 
 // CampaignMember defines model for CampaignMember.
 type CampaignMember struct {
@@ -191,6 +188,15 @@ type CreatedCampaignInvitation struct {
 	Link string `json:"link"`
 }
 
+// CreatedOrganizationInvitation defines model for CreatedOrganizationInvitation.
+type CreatedOrganizationInvitation struct {
+	Invitation OrganizationInvitation `json:"invitation"`
+
+	// Link The single-use link to give to the invited person. Treat it as a
+	// secret. It is returned only here.
+	Link string `json:"link"`
+}
+
 // EmailAlias defines model for EmailAlias.
 type EmailAlias struct {
 	Address string             `json:"address"`
@@ -221,6 +227,9 @@ type InvitationPreview struct {
 	OrganizationName string        `json:"organization_name"`
 }
 
+// InvitationStatus defines model for InvitationStatus.
+type InvitationStatus string
+
 // InvitationToken defines model for InvitationToken.
 type InvitationToken struct {
 	// Token The secret from the invitation link, after `#token=`.
@@ -233,6 +242,12 @@ type Me struct {
 	Campaigns    []CampaignMembership    `json:"campaigns"`
 	Organization *OrganizationMembership `json:"organization"`
 	User         User                    `json:"user"`
+}
+
+// NewAdminInvitation defines model for NewAdminInvitation.
+type NewAdminInvitation struct {
+	// Email Who the invitation is for.
+	Email string `json:"email"`
 }
 
 // NewCampaign defines model for NewCampaign.
@@ -257,6 +272,20 @@ type NewCampaignInvitation struct {
 // NewEmailAlias defines model for NewEmailAlias.
 type NewEmailAlias struct {
 	Address string `json:"address"`
+}
+
+// OrganizationInvitation defines model for OrganizationInvitation.
+type OrganizationInvitation struct {
+	AcceptedAt  *time.Time         `json:"accepted_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Email       string             `json:"email"`
+	ExpiresAt   time.Time          `json:"expires_at"`
+	GrantsAdmin bool               `json:"grants_admin"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// InvitedByName Null for the invitation the bootstrap command created.
+	InvitedByName *string          `json:"invited_by_name"`
+	Status        InvitationStatus `json:"status"`
 }
 
 // OrganizationMember defines model for OrganizationMember.
@@ -361,6 +390,9 @@ type AcceptInvitationJSONRequestBody = InvitationToken
 // LookupInvitationJSONRequestBody defines body for LookupInvitation for application/json ContentType.
 type LookupInvitationJSONRequestBody = InvitationToken
 
+// CreateAdminInvitationJSONRequestBody defines body for CreateAdminInvitation for application/json ContentType.
+type CreateAdminInvitationJSONRequestBody = NewAdminInvitation
+
 // UpdateOrganizationMemberJSONRequestBody defines body for UpdateOrganizationMember for application/json ContentType.
 type UpdateOrganizationMemberJSONRequestBody = OrganizationMemberChange
 
@@ -408,6 +440,15 @@ type ServerInterface interface {
 	// GetOpenAPISpec This document
 	// (GET /api/v1/openapi.yaml)
 	GetOpenAPISpec(w http.ResponseWriter, r *http.Request)
+	// ListOrganizationInvitations Invitations to the organization
+	// (GET /api/v1/organization/invitations)
+	ListOrganizationInvitations(w http.ResponseWriter, r *http.Request)
+	// CreateAdminInvitation Invite someone to be an admin
+	// (POST /api/v1/organization/invitations)
+	CreateAdminInvitation(w http.ResponseWriter, r *http.Request)
+	// RevokeOrganizationInvitation Revoke an organization invitation
+	// (DELETE /api/v1/organization/invitations/{invitation_id})
+	RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, invitationId openapi_types.UUID)
 	// ListOrganizationMembers Everyone in the organization
 	// (GET /api/v1/organization/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request)
@@ -509,6 +550,24 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 // GetOpenAPISpec This document
 // (GET /api/v1/openapi.yaml)
 func (_ Unimplemented) GetOpenAPISpec(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListOrganizationInvitations Invitations to the organization
+// (GET /api/v1/organization/invitations)
+func (_ Unimplemented) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateAdminInvitation Invite someone to be an admin
+// (POST /api/v1/organization/invitations)
+func (_ Unimplemented) CreateAdminInvitation(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RevokeOrganizationInvitation Revoke an organization invitation
+// (DELETE /api/v1/organization/invitations/{invitation_id})
+func (_ Unimplemented) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, invitationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -888,6 +947,60 @@ func (siw *ServerInterfaceWrapper) GetOpenAPISpec(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrganizationInvitations operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationInvitations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAdminInvitation operation middleware
+func (siw *ServerInterfaceWrapper) CreateAdminInvitation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAdminInvitation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeOrganizationInvitation operation middleware
+func (siw *ServerInterfaceWrapper) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invitation_id" -------------
+	var invitationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitation_id", chi.URLParam(r, "invitation_id"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeOrganizationInvitation(w, r, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter, r *http.Request) {
 
@@ -1131,6 +1244,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/organization/members/{user_id}", wrapper.UpdateOrganizationMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organization/invitations", wrapper.ListOrganizationInvitations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organization/invitations", wrapper.CreateAdminInvitation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organization/invitations/{invitation_id}", wrapper.RevokeOrganizationInvitation)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/campaigns", wrapper.ListCampaigns)
@@ -2205,6 +2327,243 @@ func (response GetOpenAPISpec200ApplicationyamlResponse) VisitGetOpenAPISpecResp
 	return err
 }
 
+type ListOrganizationInvitationsRequestObject struct {
+}
+
+type ListOrganizationInvitationsResponseObject interface {
+	VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationInvitations200JSONResponse struct {
+	Invitations []OrganizationInvitation `json:"invitations"`
+}
+
+func (response ListOrganizationInvitations200JSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationInvitations401ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationInvitations403ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminInvitationRequestObject struct {
+	Body *CreateAdminInvitationJSONRequestBody
+}
+
+type CreateAdminInvitationResponseObject interface {
+	VisitCreateAdminInvitationResponse(w http.ResponseWriter) error
+}
+
+type CreateAdminInvitation201JSONResponse CreatedOrganizationInvitation
+
+func (response CreateAdminInvitation201JSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminInvitation400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdminInvitation400ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminInvitation401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdminInvitation401ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminInvitation403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdminInvitation403ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminInvitation422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableEntityApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdminInvitation422ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitationRequestObject struct {
+	InvitationId openapi_types.UUID `json:"invitation_id"`
+}
+
+type RevokeOrganizationInvitationResponseObject interface {
+	VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error
+}
+
+type RevokeOrganizationInvitation204Response struct {
+}
+
+func (response RevokeOrganizationInvitation204Response) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeOrganizationInvitation400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeOrganizationInvitation400ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeOrganizationInvitation401ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeOrganizationInvitation403ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeOrganizationInvitation404ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeOrganizationInvitation409ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationMembersRequestObject struct {
 }
 
@@ -2493,6 +2852,15 @@ type StrictServerInterface interface {
 	// GetOpenAPISpec This document
 	// (GET /api/v1/openapi.yaml)
 	GetOpenAPISpec(ctx context.Context, request GetOpenAPISpecRequestObject) (GetOpenAPISpecResponseObject, error)
+	// ListOrganizationInvitations Invitations to the organization
+	// (GET /api/v1/organization/invitations)
+	ListOrganizationInvitations(ctx context.Context, request ListOrganizationInvitationsRequestObject) (ListOrganizationInvitationsResponseObject, error)
+	// CreateAdminInvitation Invite someone to be an admin
+	// (POST /api/v1/organization/invitations)
+	CreateAdminInvitation(ctx context.Context, request CreateAdminInvitationRequestObject) (CreateAdminInvitationResponseObject, error)
+	// RevokeOrganizationInvitation Revoke an organization invitation
+	// (DELETE /api/v1/organization/invitations/{invitation_id})
+	RevokeOrganizationInvitation(ctx context.Context, request RevokeOrganizationInvitationRequestObject) (RevokeOrganizationInvitationResponseObject, error)
 	// ListOrganizationMembers Everyone in the organization
 	// (GET /api/v1/organization/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
@@ -2944,6 +3312,87 @@ func (sh *strictHandler) GetOpenAPISpec(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOpenAPISpecResponseObject); ok {
 		if err := validResponse.VisitGetOpenAPISpecResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationInvitations operation middleware
+func (sh *strictHandler) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request) {
+	var request ListOrganizationInvitationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrganizationInvitations(ctx, request.(ListOrganizationInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationInvitations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationInvitationsResponseObject); ok {
+		if err := validResponse.VisitListOrganizationInvitationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAdminInvitation operation middleware
+func (sh *strictHandler) CreateAdminInvitation(w http.ResponseWriter, r *http.Request) {
+	var request CreateAdminInvitationRequestObject
+
+	var body CreateAdminInvitationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAdminInvitation(ctx, request.(CreateAdminInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAdminInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAdminInvitationResponseObject); ok {
+		if err := validResponse.VisitCreateAdminInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeOrganizationInvitation operation middleware
+func (sh *strictHandler) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, invitationId openapi_types.UUID) {
+	var request RevokeOrganizationInvitationRequestObject
+
+	request.InvitationId = invitationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeOrganizationInvitation(ctx, request.(RevokeOrganizationInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeOrganizationInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeOrganizationInvitationResponseObject); ok {
+		if err := validResponse.VisitRevokeOrganizationInvitationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

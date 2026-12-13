@@ -257,6 +257,95 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /api/v1/organization/invitations:
+    get:
+      operationId: listOrganizationInvitations
+      tags: [organization]
+      summary: Invitations to the organization
+      description: |
+        Organization admins only. The invitations that are not for a campaign:
+        the one the bootstrap command created, and admin invitations. Newest
+        first. Campaign invitations are listed under each campaign.
+      responses:
+        "200":
+          description: The organization-level invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizationInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createAdminInvitation
+      tags: [organization]
+      summary: Invite someone to be an admin
+      description: |
+        Organization admins only. Whoever accepts the invitation becomes an
+        admin, so deliver the link privately. It is shown only in this
+        response, works once, and expires after seven days.
+
+        Use this for someone who is not in the organization yet. To make an
+        existing member an admin, change their membership instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewAdminInvitation"
+      responses:
+        "201":
+          description: Created. Deliver `link` to the person privately.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedOrganizationInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /api/v1/organization/invitations/{invitation_id}:
+    parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeOrganizationInvitation
+      tags: [organization]
+      summary: Revoke an organization invitation
+      description: |
+        Organization admins only. The invitation's link stops working.
+        Revoking one that is already revoked succeeds; one that has been
+        accepted cannot be revoked.
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/campaigns:
     get:
       operationId: listCampaigns
@@ -715,6 +804,58 @@ components:
         active:
           type: boolean
 
+    NewAdminInvitation:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          description: Who the invitation is for.
+
+    InvitationStatus:
+      type: string
+      enum: [pending, accepted, expired, revoked]
+
+    OrganizationInvitation:
+      type: object
+      required: [id, email, grants_admin, status, invited_by_name, created_at, expires_at, accepted_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        grants_admin:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/InvitationStatus"
+        invited_by_name:
+          type: string
+          nullable: true
+          description: Null for the invitation the bootstrap command created.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreatedOrganizationInvitation:
+      type: object
+      required: [invitation, link]
+      properties:
+        invitation:
+          $ref: "#/components/schemas/OrganizationInvitation"
+        link:
+          type: string
+          description: |
+            The single-use link to give to the invited person. Treat it as a
+            secret. It is returned only here.
+
     CampaignAccess:
       type: string
       description: |
@@ -877,8 +1018,7 @@ components:
         role:
           $ref: "#/components/schemas/CampaignRole"
         status:
-          type: string
-          enum: [pending, accepted, expired, revoked]
+          $ref: "#/components/schemas/InvitationStatus"
         invited_by_name:
           type: string
           nullable: true

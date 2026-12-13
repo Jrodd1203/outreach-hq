@@ -80,3 +80,31 @@ FOR UPDATE;
 UPDATE invitations
 SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL;
+
+-- Invitations to the organization itself, as opposed to a campaign: the
+-- bootstrap invitation and any admin invitations. Newest first.
+-- name: ListOrganizationInvitations :many
+SELECT i.id,
+       i.email,
+       i.grants_admin,
+       i.created_at,
+       i.expires_at,
+       i.accepted_at,
+       inviter.display_name AS invited_by_name,
+       (CASE
+            WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+            WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+            WHEN i.expires_at <= now() THEN 'expired'
+            ELSE 'pending'
+        END)::text AS status
+FROM invitations i
+LEFT JOIN users inviter ON inviter.id = i.invited_by
+WHERE i.organization_id = $1
+  AND i.campaign_id IS NULL
+ORDER BY i.created_at DESC, i.id;
+
+-- Scoped to organization-level invitations: a campaign invitation's ID finds nothing.
+-- name: LockOrganizationInvitation :one
+SELECT * FROM invitations
+WHERE id = $1 AND organization_id = $2 AND campaign_id IS NULL
+FOR UPDATE;

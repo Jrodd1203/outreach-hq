@@ -12,7 +12,10 @@ the same change.
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
 `POST /api/v1/invitations/accept`, `GET /api/v1/organization/members`,
-`PATCH /api/v1/organization/members/{user_id}`, `GET` and `POST /api/v1/campaigns`,
+`PATCH /api/v1/organization/members/{user_id}`, `GET` and
+`POST /api/v1/organization/invitations`,
+`DELETE /api/v1/organization/invitations/{invitation_id}`, `GET` and
+`POST /api/v1/campaigns`,
 `GET /api/v1/campaigns/{campaign_id}`, `GET` and `POST …/invitations`,
 `DELETE …/invitations/{invitation_id}`, `GET …/members`, `PATCH …/members/{user_id}`,
 `POST …/members/{user_id}/aliases`, `DELETE …/members/{user_id}/aliases/{alias_id}`, the
@@ -130,7 +133,9 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | `PATCH /api/v1/organization` | Update name and internal domains |
 | `GET /api/v1/organization/members` | Everyone who has ever been in the organization, with admin flag, active state, and join and deactivation times |
 | `PATCH /api/v1/organization/members/{user_id}` | `{is_admin?, active?}`. Grant or revoke admin, deactivate, reactivate. Deactivating ends all of the person's sessions and removes their access to every campaign, and keeps their history. An admin may change their own membership. Refuses to leave the organization without an active admin (409) |
-| `POST /api/v1/organization/invitations` | Create an admin invitation. Returns the link once |
+| `GET /api/v1/organization/invitations` | The invitations that are not for a campaign: the bootstrap invitation and admin invitations, each with a status |
+| `POST /api/v1/organization/invitations` | `{email}`. Invite someone who is not yet in the organization to be an admin. Returns `{invitation, link}`; the link is shown only once |
+| `DELETE /api/v1/organization/invitations/{invitation_id}` | Revoke. Already revoked: still 204. Already accepted: 409. A campaign invitation's ID: 404 |
 | `GET /api/v1/organization/audit-log` | Paginated, filterable by action and actor |
 
 ### 3.3 Campaigns

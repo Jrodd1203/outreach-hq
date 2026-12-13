@@ -24,6 +24,8 @@ type org struct {
 	campaignA, campaignB uuid.UUID
 	// invitationA is a pending invitation to campaign A.
 	invitationA uuid.UUID
+	// adminInvitation is a pending invitation to the organization, as an admin.
+	adminInvitation uuid.UUID
 	// User IDs of some of the people below.
 	chairAID, leadAID, leadBID uuid.UUID
 	// Session cookies, by who they belong to.
@@ -58,6 +60,12 @@ func newOrg(t *testing.T) org {
 		 VALUES ($1, $2, 'lead', 'invited@example.org', '\x00', now() + interval '7 days') RETURNING id`,
 		orgID, o.campaignA).Scan(&o.invitationA); err != nil {
 		t.Fatalf("insert invitation: %v", err)
+	}
+	if err := o.pool.QueryRow(ctx,
+		`INSERT INTO invitations (organization_id, grants_admin, email, token_hash, expires_at)
+		 VALUES ($1, true, 'future-admin@example.org', '\x01', now() + interval '7 days') RETURNING id`,
+		orgID).Scan(&o.adminInvitation); err != nil {
+		t.Fatalf("insert admin invitation: %v", err)
 	}
 
 	// person signs someone in and gives them the standing described.
@@ -203,6 +211,10 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"GET /api/v1/organization/members":             organizationAdmin,
 		"PATCH /api/v1/organization/members/{user_id}": organizationAdmin,
 
+		"GET /api/v1/organization/invitations":                    organizationAdmin,
+		"POST /api/v1/organization/invitations":                   organizationAdmin,
+		"DELETE /api/v1/organization/invitations/{invitation_id}": organizationAdmin,
+
 		"GET /api/v1/campaigns":               signedIn,
 		"POST /api/v1/campaigns":              organizationAdmin,
 		"GET /api/v1/campaigns/{campaign_id}": campaignLead,
@@ -224,9 +236,15 @@ func TestAuthorizationMatrix(t *testing.T) {
 	// The path is built afresh for every request, because some requests
 	// consume what they name: an alias can only be deleted once.
 	pathFor := func(pattern string) string {
+		// The same parameter name means a different kind of invitation
+		// depending on whether the route is under a campaign.
+		invitation := o.invitationA
+		if strings.HasPrefix(pattern, "/api/v1/organization/") {
+			invitation = o.adminInvitation
+		}
 		path := strings.NewReplacer(
 			"{campaign_id}", o.campaignA.String(),
-			"{invitation_id}", o.invitationA.String(),
+			"{invitation_id}", invitation.String(),
 			"{user_id}", o.leadAID.String(),
 		).Replace(pattern)
 		if strings.Contains(path, "{alias_id}") {

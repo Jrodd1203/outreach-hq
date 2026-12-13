@@ -120,7 +120,7 @@ func campaignInvitationResponse(invitation campaign.CampaignInvitation) apigen.C
 		Id:            invitation.ID,
 		Email:         invitation.Email,
 		Role:          apigen.CampaignRole(invitation.Role),
-		Status:        apigen.CampaignInvitationStatus(invitation.Status),
+		Status:        apigen.InvitationStatus(invitation.Status),
 		InvitedByName: invitation.InvitedByName,
 		CreatedAt:     invitation.CreatedAt,
 		ExpiresAt:     invitation.ExpiresAt,

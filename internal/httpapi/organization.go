@@ -66,3 +66,97 @@ func organizationMemberResponse(member campaign.OrganizationMember) apigen.Organ
 		DeactivatedAt: member.DeactivatedAt,
 	}
 }
+
+// ListOrganizationInvitations returns the organization-level invitations.
+func (s *Server) ListOrganizationInvitations(ctx context.Context, _ apigen.ListOrganizationInvitationsRequestObject) (apigen.ListOrganizationInvitationsResponseObject, error) {
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	invitations, err := s.campaigns.ListOrganizationInvitations(ctx, caller.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	response := apigen.ListOrganizationInvitations200JSONResponse{
+		Invitations: make([]apigen.OrganizationInvitation, 0, len(invitations)),
+	}
+	for _, invitation := range invitations {
+		response.Invitations = append(response.Invitations, organizationInvitationResponse(invitation))
+	}
+	return response, nil
+}
+
+// CreateAdminInvitation invites someone to be an admin and returns the link
+// to give them.
+func (s *Server) CreateAdminInvitation(ctx context.Context, request apigen.CreateAdminInvitationRequestObject) (apigen.CreateAdminInvitationResponseObject, error) {
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	created, err := s.campaigns.InviteAdmin(ctx, caller.UserID, caller.OrganizationID, request.Body.Email)
+	var invalid *campaign.ValidationError
+	if errors.As(err, &invalid) {
+		return apigen.CreateAdminInvitation422ApplicationProblemPlusJSONResponse{
+			UnprocessableEntityApplicationProblemPlusJSONResponse: apigen.UnprocessableEntityApplicationProblemPlusJSONResponse(
+				validationProblem(invalid)),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// Read the stored row back so the response matches what the list shows.
+	invitations, err := s.campaigns.ListOrganizationInvitations(ctx, caller.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	for _, invitation := range invitations {
+		if invitation.ID == created.ID {
+			return apigen.CreateAdminInvitation201JSONResponse{
+				Invitation: organizationInvitationResponse(invitation),
+				Link:       campaign.InvitationLink(s.baseURL, created.Token),
+			}, nil
+		}
+	}
+	return nil, errors.New("created invitation is missing from the organization's list")
+}
+
+// RevokeOrganizationInvitation cancels an organization-level invitation.
+func (s *Server) RevokeOrganizationInvitation(ctx context.Context, request apigen.RevokeOrganizationInvitationRequestObject) (apigen.RevokeOrganizationInvitationResponseObject, error) {
+	caller, err := mustActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.campaigns.RevokeOrganizationInvitation(ctx, caller.UserID, caller.OrganizationID, request.InvitationId)
+	switch {
+	case errors.Is(err, campaign.ErrInvitationNotFound):
+		return apigen.RevokeOrganizationInvitation404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: apigen.NotFoundApplicationProblemPlusJSONResponse(
+				problem(http.StatusNotFound, "")),
+		}, nil
+	case errors.Is(err, campaign.ErrInvitationAccepted):
+		return apigen.RevokeOrganizationInvitation409ApplicationProblemPlusJSONResponse{
+			ConflictApplicationProblemPlusJSONResponse: apigen.ConflictApplicationProblemPlusJSONResponse(
+				problem(http.StatusConflict, "This invitation has already been accepted, so it cannot be revoked. Change the member's admin rights instead.")),
+		}, nil
+	case err != nil:
+		return nil, err
+	}
+	return apigen.RevokeOrganizationInvitation204Response{}, nil
+}
+
+func organizationInvitationResponse(invitation campaign.OrganizationInvitation) apigen.OrganizationInvitation {
+	return apigen.OrganizationInvitation{
+		Id:            invitation.ID,
+		Email:         invitation.Email,
+		GrantsAdmin:   invitation.GrantsAdmin,
+		Status:        apigen.InvitationStatus(invitation.Status),
+		InvitedByName: invitation.InvitedByName,
+		CreatedAt:     invitation.CreatedAt,
+		ExpiresAt:     invitation.ExpiresAt,
+		AcceptedAt:    invitation.AcceptedAt,
+	}
+}
