@@ -49,6 +49,9 @@ var routePolicy = map[string]requirement{
 	"POST /api/v1/invitations/lookup": public,
 	"POST /api/v1/invitations/accept": signedIn,
 
+	"GET /api/v1/organization/members":             organizationAdmin,
+	"PATCH /api/v1/organization/members/{user_id}": organizationAdmin,
+
 	"GET /api/v1/campaigns":               signedIn,
 	"POST /api/v1/campaigns":              organizationAdmin,
 	"GET /api/v1/campaigns/{campaign_id}": campaignLead,

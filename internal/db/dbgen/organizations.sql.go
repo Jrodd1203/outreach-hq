@@ -7,6 +7,7 @@ package dbgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -117,6 +118,89 @@ func (q *Queries) GrantOrganizationAdmin(ctx context.Context, arg GrantOrganizat
 	return err
 }
 
+const listOrganizationMembers = `-- name: ListOrganizationMembers :many
+SELECT om.user_id,
+       u.display_name,
+       u.email,
+       om.is_admin,
+       om.created_at,
+       om.deactivated_at
+FROM organization_members om
+JOIN users u ON u.id = om.user_id
+WHERE om.organization_id = $1
+ORDER BY (om.deactivated_at IS NULL) DESC, om.is_admin DESC, lower(u.display_name), om.user_id
+`
+
+type ListOrganizationMembersRow struct {
+	UserID        uuid.UUID
+	DisplayName   string
+	Email         string
+	IsAdmin       bool
+	CreatedAt     time.Time
+	DeactivatedAt *time.Time
+}
+
+// Everyone in an organization: active members first, admins before others,
+// then by name.
+func (q *Queries) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) ([]ListOrganizationMembersRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationMembers, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationMembersRow{}
+	for rows.Next() {
+		var i ListOrganizationMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.Email,
+			&i.IsAdmin,
+			&i.CreatedAt,
+			&i.DeactivatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActiveAdmins = `-- name: LockActiveAdmins :many
+SELECT user_id FROM organization_members
+WHERE organization_id = $1
+  AND is_admin
+  AND deactivated_at IS NULL
+ORDER BY user_id
+FOR UPDATE
+`
+
+// Locks every active admin of an organization, in a fixed order. Any change
+// that could reduce the number of admins takes this lock first, so two such
+// changes cannot both see "there is another admin" and remove the last two.
+func (q *Queries) LockActiveAdmins(ctx context.Context, organizationID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockActiveAdmins, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockBootstrap = `-- name: LockBootstrap :exec
 SELECT pg_advisory_xact_lock(7272740010)
 `
@@ -125,5 +209,52 @@ SELECT pg_advisory_xact_lock(7272740010)
 // organization. The lock is released when the transaction ends.
 func (q *Queries) LockBootstrap(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockBootstrap)
+	return err
+}
+
+const lockOrganizationMember = `-- name: LockOrganizationMember :one
+SELECT organization_id, user_id, is_admin, created_at, deactivated_at FROM organization_members
+WHERE organization_id = $1 AND user_id = $2
+FOR UPDATE
+`
+
+type LockOrganizationMemberParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) LockOrganizationMember(ctx context.Context, arg LockOrganizationMemberParams) (OrganizationMember, error) {
+	row := q.db.QueryRow(ctx, lockOrganizationMember, arg.OrganizationID, arg.UserID)
+	var i OrganizationMember
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.UserID,
+		&i.IsAdmin,
+		&i.CreatedAt,
+		&i.DeactivatedAt,
+	)
+	return i, err
+}
+
+const updateOrganizationMember = `-- name: UpdateOrganizationMember :exec
+UPDATE organization_members
+SET is_admin = $3, deactivated_at = $4
+WHERE organization_id = $1 AND user_id = $2
+`
+
+type UpdateOrganizationMemberParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	IsAdmin        bool
+	DeactivatedAt  *time.Time
+}
+
+func (q *Queries) UpdateOrganizationMember(ctx context.Context, arg UpdateOrganizationMemberParams) error {
+	_, err := q.db.Exec(ctx, updateOrganizationMember,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.IsAdmin,
+		arg.DeactivatedAt,
+	)
 	return err
 }

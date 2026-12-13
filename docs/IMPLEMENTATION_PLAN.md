@@ -35,7 +35,7 @@ still useful for the final weeks and for the post-event handoff.
 | Phase | Title | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | Graph feasibility and blocking decisions | Not started | |
-| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries, OpenAPI contract with generated server code and RFC 9457 error responses, `internal/auth` (sessions, dev login, profile), session cookie with cross-origin request protection, `GET /api/v1/me`, logout, development-only dev login, route-walk test that every route needs a session unless listed, audit writer, invitation lookup and acceptance (logic and endpoints), `bootstrap` command, route policy table with fail-closed authorization and the route-by-role matrix test, campaign create, list and get, campaign invitations (create, list, revoke), campaign members (list, change role, deactivate, reactivate), sender aliases (add, remove). Remaining: organization member management (admin flag, deactivation that ends sessions, last-admin rule), OpenID Connect sign-in (with the verified-email check on acceptance), authorization, bootstrap, invitations, CI, Dockerfile |
+| 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries, OpenAPI contract with generated server code and RFC 9457 error responses, `internal/auth` (sessions, dev login, profile), session cookie with cross-origin request protection, `GET /api/v1/me`, logout, development-only dev login, route-walk test that every route needs a session unless listed, audit writer, invitation lookup and acceptance (logic and endpoints), `bootstrap` command, route policy table with fail-closed authorization and the route-by-role matrix test, campaign create, list and get, campaign invitations (create, list, revoke), campaign members (list, change role, deactivate, reactivate), sender aliases (add, remove), organization member management (admin flag, deactivation that ends sessions, last-admin rule). Remaining: admin invitations and organization settings, audit log endpoints, OpenID Connect sign-in (with the verified-email check on acceptance), authorization, bootstrap, invitations, CI, Dockerfile |
 | 2 | Ingestion pipeline on the fake provider | Not started | |
 | 3 | Microsoft Graph provider | Blocked on Phase 0 | |
 | 4 | Targets, analytics, corrections | Not started | |
@@ -152,15 +152,15 @@ Scope:
 
 Acceptance criteria:
 
-- [ ] Migrations apply cleanly to an empty PostgreSQL and match DATABASE.md; tests confirm the database rejects a cross-organization campaign membership, a duplicate default target, and an update or delete on `audit_logs`.
-- [ ] `make dev` on a fresh clone starts PostgreSQL and the app with no manual steps beyond copying `.env.example`.
-- [ ] `outreach-hq bootstrap` creates an organization and prints a working one-time admin link.
+- [x] Migrations apply cleanly to an empty PostgreSQL and match DATABASE.md; tests confirm the database rejects a cross-organization campaign membership and an update or delete on `audit_logs`. (The duplicate-default-target check moves to Phase 4, where the targets table is created.)
+- [x] `make dev` on a fresh clone starts PostgreSQL and the app with no manual steps beyond copying `.env.example`.
+- [x] `outreach-hq bootstrap` creates an organization and prints a working one-time admin link.
 - [ ] An admin can create a campaign and invite a chair; the chair can invite a lead; each can sign in (dev login locally, OIDC against a real provider tested once by hand).
-- [ ] An invitation cannot be used twice, after expiry, or after revocation.
-- [ ] A deactivated member's next request returns 401 and their sessions are gone.
-- [ ] The last active admin cannot be demoted or deactivated.
-- [ ] The authorization matrix test covers every operation in `openapi.yaml` and fails when an operation has no declared policy.
-- [ ] A lead of campaign A receives 404 for every route under campaign B.
+- [x] An invitation cannot be used twice, after expiry, or after revocation.
+- [x] A deactivated member's next request returns 401 and their sessions are gone. (This is organization-level deactivation. Campaign-level deactivation returns 404 for that campaign and leaves the session.)
+- [x] The last active admin cannot be demoted or deactivated.
+- [x] The authorization matrix test covers every registered route and fails when a route has no declared policy.
+- [x] A lead of campaign A receives 404 for every route under campaign B.
 - [ ] Every mutating action in this phase writes an audit row, verified by tests.
 - [ ] CI is green, and fails if generated code is stale or a secret-like string is committed.
 - [ ] No frontend code exists yet beyond a placeholder page served at `/`.

@@ -107,6 +107,10 @@ database, but there is no organization sign-up, switcher, or cross-organization 
 Admins have chair access to all campaigns in their organization. The last active admin
 cannot be removed. There is no separate "owner" concept; transferring ownership means
 granting admin to a successor and revoking your own.
+Two kinds of deactivation exist and behave differently. Deactivating someone in a campaign
+removes that campaign only and leaves them signed in. Deactivating someone in the
+organization removes everything and ends all their sessions. Neither deletes history, and
+a campaign cannot reactivate someone the organization has deactivated.
 
 **P-21 — The application sends no email at all in V0.1.**
 Invitations are single-use links that the inviter copies and delivers. This removes a mail

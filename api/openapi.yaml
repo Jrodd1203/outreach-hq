@@ -22,6 +22,8 @@ tags:
     description: Signing in and out, and the signed-in user.
   - name: invitations
     description: Joining an organization or campaign through an invitation link.
+  - name: organization
+    description: Managing the organization itself. Organization admins only.
   - name: campaigns
     description: |
       Outreach efforts. Everything about one campaign lives under
@@ -176,6 +178,80 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/organization/members:
+    get:
+      operationId: listOrganizationMembers
+      tags: [organization]
+      summary: Everyone in the organization
+      description: |
+        Organization admins only. Everyone who has ever belonged, including
+        people who were deactivated. Active members first, admins before others.
+      responses:
+        "200":
+          description: The organization's members.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/OrganizationMember"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/organization/members/{user_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The user ID of a member of the organization.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateOrganizationMember
+      tags: [organization]
+      summary: Grant or revoke admin, or deactivate or reactivate someone
+      description: |
+        Organization admins only.
+
+        Deactivating someone removes all their access immediately: every
+        campaign, and every device they are signed in on. Their history,
+        campaign memberships, and sender addresses are kept, so reactivating
+        restores them to where they were.
+
+        The organization must always keep at least one active admin. To hand
+        the organization over, grant admin to the successor first, then revoke
+        your own.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationMemberChange"
+      responses:
+        "200":
+          description: The member as they now are.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -606,6 +682,38 @@ components:
     CampaignRole:
       type: string
       enum: [chair, lead]
+
+    OrganizationMember:
+      type: object
+      required: [user_id, display_name, email, is_admin, active, joined_at, deactivated_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        email:
+          type: string
+        is_admin:
+          type: boolean
+        active:
+          type: boolean
+        joined_at:
+          type: string
+          format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    OrganizationMemberChange:
+      type: object
+      description: Fields that are left out are not changed.
+      properties:
+        is_admin:
+          type: boolean
+        active:
+          type: boolean
 
     CampaignAccess:
       type: string
