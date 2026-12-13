@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
+	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
 )
 
@@ -41,6 +42,8 @@ type Options struct {
 	Logger   *slog.Logger
 	Database ReadinessChecker
 	Auth     *auth.Service
+	// Campaigns handles invitations and memberships.
+	Campaigns *campaign.Service
 	// SecureCookies marks cookies HTTPS-only. Set it whenever the app is
 	// served over HTTPS.
 	SecureCookies bool
@@ -54,6 +57,7 @@ type Server struct {
 	logger        *slog.Logger
 	database      ReadinessChecker
 	auth          *auth.Service
+	campaigns     *campaign.Service
 	secureCookies bool
 }
 
@@ -65,6 +69,7 @@ func NewRouter(opts Options) http.Handler {
 		logger:        opts.Logger,
 		database:      opts.Database,
 		auth:          opts.Auth,
+		campaigns:     opts.Campaigns,
 		secureCookies: opts.SecureCookies,
 	}
 
@@ -72,6 +77,7 @@ func NewRouter(opts Options) http.Handler {
 	r.Use(requestLogger(opts.Logger))
 	r.Use(recoverer(opts.Logger))
 	r.Use(noStore)
+	r.Use(limitBody)
 	r.Use(rejectCrossOrigin())
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, http.StatusNotFound, "")
@@ -84,14 +90,15 @@ func NewRouter(opts Options) http.Handler {
 		r.Post("/auth/dev-login", s.handleDevLogin)
 	}
 
-	strict := apigen.NewStrictHandlerWithOptions(s,
-		[]apigen.StrictMiddlewareFunc{s.requireSession},
-		apigen.StrictHTTPServerOptions{
-			RequestErrorHandlerFunc:  s.handleRequestError,
-			ResponseErrorHandlerFunc: s.handleResponseError,
-		})
+	strict := apigen.NewStrictHandlerWithOptions(s, nil, apigen.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  s.handleRequestError,
+		ResponseErrorHandlerFunc: s.handleResponseError,
+	})
 	return apigen.HandlerWithOptions(strict, apigen.ChiServerOptions{
-		BaseRouter:       r,
+		BaseRouter: r,
+		// Runs for every contract operation, after routing and before the
+		// generated code decodes anything.
+		Middlewares:      []apigen.MiddlewareFunc{s.requireSession},
 		ErrorHandlerFunc: s.handleRequestError,
 	})
 }

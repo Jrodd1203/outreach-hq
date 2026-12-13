@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
 )
@@ -12,55 +14,62 @@ import (
 // sessionCookieName must match the sessionCookie security scheme in the contract.
 const sessionCookieName = "session"
 
-// publicOperations lists the operations that do not need a session, by the
-// name the generated code gives them. Every other operation requires one, so
-// an operation added to the contract is private until it is listed here.
+// publicRoutes lists the routes that do not need a session, as "METHOD pattern".
+// Every other route requires one, so a route added to the contract is private
+// until it is listed here.
 //
 // Keep this in step with the operations marked `security: []` in
-// api/openapi.yaml. A test fails if a route answers without a session and is
-// not on the test's own list.
-var publicOperations = map[string]bool{
-	"GetHealthz":     true,
-	"GetReadyz":      true,
-	"GetOpenAPISpec": true,
-	"Logout":         true,
+// api/openapi.yaml. A test walks every registered route without a session and
+// fails on any that answers and is not on the test's own copy of this list.
+var publicRoutes = map[string]bool{
+	"GET /healthz":                    true,
+	"GET /readyz":                     true,
+	"GET /api/v1/openapi.yaml":        true,
+	"POST /auth/logout":               true,
+	"POST /api/v1/invitations/lookup": true,
 }
 
 type identityKey struct{}
 
 // identityFrom returns who the request comes from. It is present for every
-// operation that is not public.
+// route that is not public.
 func identityFrom(ctx context.Context) (auth.Identity, bool) {
 	identity, ok := ctx.Value(identityKey{}).(auth.Identity)
 	return identity, ok
 }
 
-// requireSession rejects requests to non-public operations that do not carry
-// a live session, and makes the caller's identity available to the handler.
-func (s *Server) requireSession(next apigen.StrictHandlerFunc, operationID string) apigen.StrictHandlerFunc {
-	if publicOperations[operationID] {
-		return next
-	}
-	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+// requireSession rejects requests to non-public routes that do not carry a
+// live session, and makes the caller's identity available to the handler.
+//
+// It runs before the request body or parameters are decoded, so a caller who
+// is not signed in learns nothing about how their input would be treated.
+func (s *Server) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if publicRoutes[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()] {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		cookie, err := r.Cookie(sessionCookieName)
 		if err != nil {
 			writeProblem(w, http.StatusUnauthorized, "")
-			return nil, nil
+			return
 		}
 
-		identity, err := s.auth.Authenticate(ctx, cookie.Value)
+		identity, err := s.auth.Authenticate(r.Context(), cookie.Value)
 		if errors.Is(err, auth.ErrUnauthenticated) {
 			// The browser is holding a cookie that will never work again.
 			http.SetCookie(w, s.clearedSessionCookie())
 			writeProblem(w, http.StatusUnauthorized, "")
-			return nil, nil
+			return
 		}
 		if err != nil {
-			return nil, err
+			s.handleResponseError(w, r, err)
+			return
 		}
 
-		return next(context.WithValue(ctx, identityKey{}, identity), w, r, request)
-	}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, identity)))
+	})
 }
 
 // sessionCookie carries a session token to the browser. HttpOnly keeps it

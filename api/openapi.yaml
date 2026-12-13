@@ -20,6 +20,8 @@ tags:
     description: Probes and the API contract itself.
   - name: session
     description: Signing in and out, and the signed-in user.
+  - name: invitations
+    description: Joining an organization or campaign through an invitation link.
 
 paths:
   /healthz:
@@ -117,6 +119,63 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/v1/invitations/lookup:
+    post:
+      operationId: lookupInvitation
+      tags: [invitations]
+      summary: Describe an invitation
+      description: |
+        What an invitation offers, for the acceptance screen. It changes
+        nothing and needs no session, so it can be shown before signing in.
+
+        This is a POST so the token travels in the body and never in a URL.
+        An invitation that is unknown, expired, revoked, or already used
+        returns 404; the four cases are deliberately indistinguishable.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationToken"
+      responses:
+        "200":
+          description: The invitation can be accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/invitations/accept:
+    post:
+      operationId: acceptInvitation
+      tags: [invitations]
+      summary: Accept an invitation
+      description: |
+        Gives the signed-in user what the invitation grants and uses it up.
+        An invitation works once. It never reactivates a deactivated member.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationToken"
+      responses:
+        "204":
+          description: Accepted. The memberships now appear in `GET /api/v1/me`.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -126,8 +185,26 @@ components:
       description: Set by signing in. HttpOnly, SameSite=Lax, and Secure over HTTPS.
 
   responses:
+    BadRequest:
+      description: The request could not be understood.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     Unauthorized:
       description: Not signed in, or the session has ended.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: No such thing, or nothing the caller may see.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: The request is valid but cannot be applied in the current state.
       content:
         application/problem+json:
           schema:
@@ -191,6 +268,34 @@ components:
     CampaignRole:
       type: string
       enum: [chair, lead]
+
+    InvitationToken:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: The secret from the invitation link, after `#token=`.
+
+    InvitationPreview:
+      type: object
+      required: [organization_name, campaign_name, campaign_role, grants_admin, expires_at]
+      properties:
+        organization_name:
+          type: string
+        campaign_name:
+          type: string
+          nullable: true
+          description: Null for an invitation to the organization only.
+        campaign_role:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CampaignRole"
+        grants_admin:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
 
     HealthStatus:
       type: object

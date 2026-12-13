@@ -10,8 +10,9 @@ planned surface, conventions, the authorization matrix, and the reasoning. Updat
 the same change.
 
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
-`POST /auth/logout`, `GET /api/v1/me`, the `sessionCookie` security scheme, and the shared
-`Problem` error schema.
+`POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
+`POST /api/v1/invitations/accept`, the `sessionCookie` security scheme, and the shared
+`Problem` error schema and error responses.
 
 `POST /auth/dev-login` is deliberately **not** in the contract. It exists only when the
 server runs with `APP_ENV=development`, takes `{"email": "...", "display_name": "..."}`,
@@ -37,6 +38,7 @@ defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
 | Pagination | Cursor-based: `?limit=` (default 50, maximum 200) and `?cursor=`. Responses carry `next_cursor`, null on the last page |
 | Scoping | All campaign data lives under `/campaigns/{campaign_id}`. A campaign the caller cannot access returns 404, not 403, so its existence is not revealed |
 | Lead scoping | Where a route accepts `user_id`, a lead may pass only their own ID or omit it. Passing another member's ID returns 403 |
+| Request size | Bodies over 1 MB are refused |
 | Idempotency | `PUT` and `DELETE` are idempotent. Approving or rejecting an already-decided correction returns 409 |
 
 Status codes used: 200, 201, 204, 400 (malformed), 401 (not signed in), 403 (signed in, not

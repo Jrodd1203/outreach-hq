@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
+	"github.com/Jrodd1203/outreach-hq/internal/campaign"
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
 	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
@@ -24,9 +25,10 @@ import (
 // app is a router backed by a real database, as the binary builds it in
 // development unless a test changes the options.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	logs    *bytes.Buffer
+	handler   http.Handler
+	pool      *pgxpool.Pool
+	campaigns *campaign.Service
+	logs      *bytes.Buffer
 }
 
 func newApp(t *testing.T, configure func(*Options)) app {
@@ -43,8 +45,9 @@ func newApp(t *testing.T, configure func(*Options)) app {
 		configure(&opts)
 	}
 	opts.Auth = auth.NewService(dbgen.New(pool), auth.Options{AllowDevLogin: opts.DevLogin})
+	opts.Campaigns = campaign.NewService(pool, campaign.Options{})
 
-	return app{handler: NewRouter(opts), pool: pool, logs: logs}
+	return app{handler: NewRouter(opts), pool: pool, campaigns: opts.Campaigns, logs: logs}
 }
 
 // do sends one request. body may be nil; cookies are sent as given.
@@ -367,11 +370,12 @@ func TestCrossOriginStateChangesAreRejected(t *testing.T) {
 func TestEveryRouteRequiresASessionUnlessListedHere(t *testing.T) {
 	t.Parallel()
 	public := map[string]bool{
-		"GET /healthz":             true,
-		"GET /readyz":              true,
-		"GET /api/v1/openapi.yaml": true,
-		"POST /auth/logout":        true,
-		"POST /auth/dev-login":     true,
+		"GET /healthz":                    true,
+		"GET /readyz":                     true,
+		"GET /api/v1/openapi.yaml":        true,
+		"POST /auth/logout":               true,
+		"POST /auth/dev-login":            true,
+		"POST /api/v1/invitations/lookup": true,
 	}
 
 	a := newApp(t, nil)

@@ -13,18 +13,9 @@ import (
 // standard text for the status code; detail is optional and must be safe to
 // show to any caller.
 func writeProblem(w http.ResponseWriter, status int, detail string) {
-	problem := apigen.Problem{
-		Type:   "about:blank",
-		Title:  http.StatusText(status),
-		Status: status,
-	}
-	if detail != "" {
-		problem.Detail = &detail
-	}
-
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(problem)
+	_ = json.NewEncoder(w).Encode(problem(status, detail))
 }
 
 // handleRequestError answers a request the generated code could not decode:

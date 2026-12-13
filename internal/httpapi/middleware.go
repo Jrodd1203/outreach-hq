@@ -90,3 +90,15 @@ func rejectCrossOrigin() func(http.Handler) http.Handler {
 	}))
 	return protection.Handler
 }
+
+// maxRequestBody bounds every request body. Nothing this API accepts is
+// large; the limit stops a client from making the server read without end.
+const maxRequestBody = 1 << 20
+
+// limitBody caps how much of a request body a handler can read.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+		next.ServeHTTP(w, r)
+	})
+}

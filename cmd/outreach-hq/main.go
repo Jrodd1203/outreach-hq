@@ -150,6 +150,7 @@ func serve(ctx context.Context, inv invocation) error {
 		Auth: auth.NewService(dbgen.New(pool), auth.Options{
 			AllowDevLogin: devLogin,
 		}),
+		Campaigns:     campaign.NewService(pool, campaign.Options{}),
 		SecureCookies: cfg.SecureCookies(),
 		DevLogin:      devLogin,
 	})

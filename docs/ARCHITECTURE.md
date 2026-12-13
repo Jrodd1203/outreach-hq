@@ -344,9 +344,11 @@ every route:
 
 **Layer 0 — a session, unless explicitly public.** The contract declares the session
 requirement globally and public operations opt out with `security: []`. The server
-enforces it from its own list (`publicOperations` in `internal/httpapi/session.go`), keyed
-by operation name, because the code generator does not expose a globally declared
-requirement per operation. An operation that is on neither list is private. A test walks
+enforces it from its own list (`publicRoutes` in `internal/httpapi/session.go`), keyed by
+method and route, because the code generator does not expose a globally declared
+requirement per operation. The check runs before the request body or parameters are
+decoded, so a caller without a session learns nothing about how their input would be
+handled. A route that is on neither list is private. A test walks
 every registered route without a session and fails if anything answers other than 401
 without being on the test's own public list, so making a route public takes three
 deliberate edits: the contract, the server list, and the test.
