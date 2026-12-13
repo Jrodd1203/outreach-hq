@@ -68,6 +68,8 @@ and work only within it.
 - `internal/mail/*` providers never touch the database.
 - Domain packages never import `internal/httpapi`.
 - SQL lives only in `db/queries/` and `db/migrations/`. Use sqlc. Never build SQL strings.
+  After changing either directory run `make generate` and commit the result. Never edit
+  `internal/db/dbgen` by hand.
 - Network calls never happen inside a database transaction.
 - Provider cursors and tokens are opaque to everything outside `internal/mail`.
 - Timestamps are UTC `timestamptz`. Reporting periods are resolved in Go from the
@@ -98,9 +100,11 @@ Available now. When targets change, update this section in the same commit.
 | `make db-reset` | Delete the local database and all its data, then start a fresh one |
 | `make test` | Start PostgreSQL and run all Go tests, including integration tests |
 | `make test-unit` | Run Go tests without a database; integration tests are skipped |
+| `make generate` | Regenerate `internal/db/dbgen` from `db/queries` with sqlc |
+| `make generate-check` | Fail if generated code is stale |
 | `make lint` | Check `gofmt` and run `go vet` (golangci-lint arrives with CI) |
 | `make build` | Compile the binary into `bin/` |
-| `make check` | Everything CI runs: lint, test, build |
+| `make check` | Everything CI runs: generate-check, lint, test, build |
 
 First-time setup: `cp .env.example .env`. Docker must be running for `dev`, `test`, and `check`.
 
@@ -109,7 +113,6 @@ Still to be implemented during Phase 1 and Phase 2:
 | Command | Will do |
 | --- | --- |
 | `make demo` | Start locally with the synthetic dataset loaded and dev login enabled |
-| `make generate` | Regenerate sqlc and OpenAPI code |
 | `make seed` | Load synthetic data (refuses in production) |
 
 ## Testing requirements

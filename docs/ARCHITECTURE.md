@@ -85,7 +85,9 @@ internal/
   corrections/          correction requests and their application
   audit/                audit log writer
   crypto/               token encryption
-  db/                   sqlc-generated code
+  db/                   connection pool, migration runner, readiness check
+  db/dbgen/             sqlc-generated code; never edited by hand
+  dbtest/               per-test throwaway databases for integration tests
 db/
   migrations/           Goose SQL migrations
   queries/              SQL files that sqlc compiles
@@ -100,7 +102,8 @@ Dependency rules, enforced by review and by a lint check where practical:
 - `classify` imports nothing from the project except plain types. It does no I/O.
 - `mail` providers never touch the database. They return normalized values.
 - Domain packages never import `httpapi`. `httpapi` depends on them, not the reverse.
-- Only `db` contains SQL. Other packages call sqlc-generated methods.
+- SQL lives only in `db/queries/` and `db/migrations/`. Other packages call the
+  sqlc-generated methods in `internal/db/dbgen`.
 - Every query that reads campaign data takes a `campaign_id` parameter (§7.3).
 
 ## 4. Email provider abstraction
@@ -361,7 +364,7 @@ policy fails CI.
 | Go | Keep | Single static binary, strong typing, small memory footprint on a cheap host |
 | chi | Keep (P-10) | The standard library router now handles methods and path parameters, but chi's route groups with per-group middleware map directly onto the authorization design and it has no dependencies |
 | PostgreSQL | Keep | Version 15 or newer is required (`UNIQUE NULLS NOT DISTINCT`). Local development uses PostgreSQL 17 (`docker-compose.yml`); use the same major version in CI and production |
-| pgx + sqlc | Keep | Type-safe queries without an ORM. Optional filters use `sqlc.narg` |
+| pgx + sqlc | Keep | Type-safe queries without an ORM. Optional filters use `sqlc.narg`. sqlc is pinned in the Makefile and run with `go run`, so it is not a module dependency and nobody installs it. Generated types use `uuid.UUID`, `time.Time`, and pointers for nullable columns |
 | Goose | Keep | Plain SQL migrations, embedded in the binary |
 | `slog` | Keep | JSON output in production |
 | OpenAPI | Keep, spec-first (P-09) | `oapi-codegen` for Go, `openapi-typescript` and `openapi-fetch` for the client. One contract, no drift |

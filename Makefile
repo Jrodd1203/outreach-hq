@@ -10,6 +10,10 @@ endif
 
 # Integration tests use a separate database in the Compose PostgreSQL so they
 # never touch development data. CI overrides this with its own service.
+# sqlc is pinned here and run through `go run`, so nobody installs it and
+# everyone generates identical code. The first run compiles it (about 30 seconds).
+SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+
 DB_PORT ?= 54320
 TEST_DATABASE_URL ?= postgres://outreach:outreach@localhost:$(DB_PORT)/outreach_test?sslmode=disable
 
@@ -51,6 +55,14 @@ test: db-up ## Run all Go tests, including database integration tests
 test-unit: ## Run Go tests without a database (integration tests are skipped)
 	TEST_DATABASE_URL= go test -race ./...
 
+.PHONY: generate
+generate: ## Regenerate Go code from the SQL in db/queries
+	$(SQLC) generate
+
+.PHONY: generate-check
+generate-check: ## Fail if generated code is out of date with db/queries or db/migrations
+	@$(SQLC) diff || { echo "Generated code is stale. Run: make generate"; exit 1; }
+
 .PHONY: lint
 lint: ## Check formatting and run go vet
 	@unformatted="$$(gofmt -l .)"; \
@@ -60,4 +72,4 @@ lint: ## Check formatting and run go vet
 	go vet ./...
 
 .PHONY: check
-check: lint test build ## Everything CI runs
+check: generate-check lint test build ## Everything CI runs

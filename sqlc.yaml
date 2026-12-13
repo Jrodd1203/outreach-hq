@@ -1,0 +1,38 @@
+# sqlc compiles the SQL in db/queries into type-safe Go in internal/db/dbgen.
+# Regenerate with `make generate`. Never edit the generated files by hand.
+version: "2"
+sql:
+  - engine: postgresql
+    # The migrations are the schema. sqlc reads the Goose files directly.
+    schema: db/migrations
+    queries: db/queries
+    gen:
+      go:
+        package: dbgen
+        out: internal/db/dbgen
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        # Nullable columns become pointers (*string) instead of pgtype wrappers.
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true
+          - db_type: date
+            go_type: time.Time
+          - db_type: date
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true
