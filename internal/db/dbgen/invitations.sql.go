@@ -100,6 +100,102 @@ func (q *Queries) GetUsableInvitationPreview(ctx context.Context, tokenHash []by
 	return i, err
 }
 
+const listCampaignInvitations = `-- name: ListCampaignInvitations :many
+SELECT i.id,
+       i.email,
+       i.campaign_role,
+       i.created_at,
+       i.expires_at,
+       i.accepted_at,
+       inviter.display_name AS invited_by_name,
+       (CASE
+            WHEN i.accepted_at IS NOT NULL THEN 'accepted'
+            WHEN i.revoked_at IS NOT NULL THEN 'revoked'
+            WHEN i.expires_at <= now() THEN 'expired'
+            ELSE 'pending'
+        END)::text AS status
+FROM invitations i
+LEFT JOIN users inviter ON inviter.id = i.invited_by
+WHERE i.campaign_id = $1
+ORDER BY i.created_at DESC, i.id
+`
+
+type ListCampaignInvitationsRow struct {
+	ID            uuid.UUID
+	Email         string
+	CampaignRole  *string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	AcceptedAt    *time.Time
+	InvitedByName *string
+	Status        string
+}
+
+// A campaign's invitations, newest first, each with its current status.
+// The status is worked out here so that "expired" uses the database's clock,
+// the same one that decides whether an invitation can be accepted.
+func (q *Queries) ListCampaignInvitations(ctx context.Context, campaignID uuid.NullUUID) ([]ListCampaignInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listCampaignInvitations, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCampaignInvitationsRow{}
+	for rows.Next() {
+		var i ListCampaignInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.CampaignRole,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.AcceptedAt,
+			&i.InvitedByName,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCampaignInvitation = `-- name: LockCampaignInvitation :one
+SELECT id, organization_id, campaign_id, campaign_role, grants_admin, email, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at FROM invitations
+WHERE id = $1 AND campaign_id = $2
+FOR UPDATE
+`
+
+type LockCampaignInvitationParams struct {
+	ID         uuid.UUID
+	CampaignID uuid.NullUUID
+}
+
+// Scoped to the campaign: an invitation ID from another campaign finds nothing.
+func (q *Queries) LockCampaignInvitation(ctx context.Context, arg LockCampaignInvitationParams) (Invitation, error) {
+	row := q.db.QueryRow(ctx, lockCampaignInvitation, arg.ID, arg.CampaignID)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.CampaignID,
+		&i.CampaignRole,
+		&i.GrantsAdmin,
+		&i.Email,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.AcceptedBy,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const lockUsableInvitation = `-- name: LockUsableInvitation :one
 SELECT id, organization_id, campaign_id, campaign_role, grants_admin, email, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at FROM invitations
 WHERE token_hash = $1
@@ -144,6 +240,17 @@ type MarkInvitationAcceptedParams struct {
 
 func (q *Queries) MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) error {
 	_, err := q.db.Exec(ctx, markInvitationAccepted, arg.ID, arg.AcceptedBy)
+	return err
+}
+
+const revokeInvitation = `-- name: RevokeInvitation :exec
+UPDATE invitations
+SET revoked_at = now()
+WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeInvitation(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeInvitation, id)
 	return err
 }
 

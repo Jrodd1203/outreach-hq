@@ -44,6 +44,9 @@ type Options struct {
 	Auth     *auth.Service
 	// Campaigns handles invitations and memberships.
 	Campaigns *campaign.Service
+	// BaseURL is the public origin of the application, used to build the
+	// links the API hands out, such as invitation links.
+	BaseURL string
 	// SecureCookies marks cookies HTTPS-only. Set it whenever the app is
 	// served over HTTPS.
 	SecureCookies bool
@@ -58,6 +61,7 @@ type Server struct {
 	database      ReadinessChecker
 	auth          *auth.Service
 	campaigns     *campaign.Service
+	baseURL       string
 	secureCookies bool
 }
 
@@ -70,6 +74,7 @@ func NewRouter(opts Options) http.Handler {
 		database:      opts.Database,
 		auth:          opts.Auth,
 		campaigns:     opts.Campaigns,
+		baseURL:       opts.BaseURL,
 		secureCookies: opts.SecureCookies,
 	}
 

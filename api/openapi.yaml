@@ -251,6 +251,97 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/campaigns/{campaign_id}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: listCampaignInvitations
+      tags: [campaigns]
+      summary: Invitations to a campaign
+      description: Chairs only. Every invitation ever sent for the campaign, newest first.
+      responses:
+        "200":
+          description: The campaign's invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CampaignInvitation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createCampaignInvitation
+      tags: [campaigns]
+      summary: Invite someone to a campaign
+      description: |
+        Chairs only. The application sends no email: the response carries the
+        invitation link, and the chair delivers it. The link is shown only in
+        this response and cannot be retrieved later, because only a hash of
+        its token is stored. It works once and expires after seven days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewCampaignInvitation"
+      responses:
+        "201":
+          description: Created. Deliver `link` to the person privately.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedCampaignInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /api/v1/campaigns/{campaign_id}/invitations/{invitation_id}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeCampaignInvitation
+      tags: [campaigns]
+      summary: Revoke an invitation
+      description: |
+        Chairs only. The invitation's link stops working. Revoking an
+        invitation that is already revoked succeeds; one that has been
+        accepted cannot be revoked.
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     sessionCookie:
@@ -440,6 +531,56 @@ components:
           type: string
           format: date
           nullable: true
+
+    NewCampaignInvitation:
+      type: object
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          description: Who the invitation is for.
+        role:
+          $ref: "#/components/schemas/CampaignRole"
+
+    CampaignInvitation:
+      type: object
+      required: [id, email, role, status, invited_by_name, created_at, expires_at, accepted_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          $ref: "#/components/schemas/CampaignRole"
+        status:
+          type: string
+          enum: [pending, accepted, expired, revoked]
+        invited_by_name:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        accepted_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreatedCampaignInvitation:
+      type: object
+      required: [invitation, link]
+      properties:
+        invitation:
+          $ref: "#/components/schemas/CampaignInvitation"
+        link:
+          type: string
+          description: |
+            The single-use link to give to the invited person. Treat it as a
+            secret. It is returned only here.
 
     InvitationToken:
       type: object

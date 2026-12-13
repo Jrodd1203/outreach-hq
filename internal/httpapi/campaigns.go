@@ -63,12 +63,9 @@ func (s *Server) CreateCampaign(ctx context.Context, request apigen.CreateCampai
 
 // GetCampaign returns the campaign in the path.
 func (s *Server) GetCampaign(ctx context.Context, _ apigen.GetCampaignRequestObject) (apigen.GetCampaignResponseObject, error) {
-	caller, err := mustActor(ctx)
+	caller, err := mustCampaignActor(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if caller.Campaign == nil {
-		return nil, errors.New("GetCampaign reached without campaign access")
 	}
 
 	// The ID comes from the authorized access, not from the request again.

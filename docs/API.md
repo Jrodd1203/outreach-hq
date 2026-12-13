@@ -12,8 +12,9 @@ the same change.
 In the contract today: `GET /healthz`, `GET /readyz`, `GET /api/v1/openapi.yaml`,
 `POST /auth/logout`, `GET /api/v1/me`, `POST /api/v1/invitations/lookup`,
 `POST /api/v1/invitations/accept`, `GET` and `POST /api/v1/campaigns`,
-`GET /api/v1/campaigns/{campaign_id}`, the `sessionCookie` security scheme, and the shared
-`Problem` error schema and error responses.
+`GET /api/v1/campaigns/{campaign_id}`, `GET` and `POST …/invitations`,
+`DELETE …/invitations/{invitation_id}`, the `sessionCookie` security scheme, and the
+shared `Problem` error schema and error responses.
 
 `POST /auth/dev-login` is deliberately **not** in the contract. It exists only when the
 server runs with `APP_ENV=development`, takes `{"email": "...", "display_name": "..."}`,
@@ -36,7 +37,7 @@ defined in [PROJECT_SPEC.md](PROJECT_SPEC.md) §7.
 | Timestamps | RFC 3339 in UTC, for example `2027-01-11T15:04:05Z` |
 | Dates | `YYYY-MM-DD`, interpreted in the campaign timezone |
 | Errors | `application/problem+json` (RFC 9457) with `type`, `title`, `status`, `detail`, and for validation failures an `errors` array of `{field, message}` |
-| Pagination | Cursor-based: `?limit=` (default 50, maximum 200) and `?cursor=`. Responses carry `next_cursor`, null on the last page |
+| Pagination | Cursor-based: `?limit=` (default 50, maximum 200) and `?cursor=`. Responses carry `next_cursor`, null on the last page. Lists that are small by nature (campaigns, members, invitations) are returned whole |
 | Scoping | All campaign data lives under `/campaigns/{campaign_id}`. A campaign the caller cannot access returns 404, not 403, so its existence is not revealed |
 | Lead scoping | Where a route accepts `user_id`, a lead may pass only their own ID or omit it. Passing another member's ID returns 403 |
 | Request size | Bodies over 1 MB are refused |
@@ -148,9 +149,9 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | `GET …/members/{user_id}/aliases` | Chair | List aliases |
 | `POST …/members/{user_id}/aliases` | Chair | Add an alias. 409 if the address belongs to another member. Triggers a classification recompute |
 | `DELETE …/members/{user_id}/aliases/{alias_id}` | Chair | Remove an alias. Existing attribution is kept |
-| `GET …/invitations` | Chair | Pending, accepted, expired, revoked |
-| `POST …/invitations` | Chair | `{email, role}`. Returns the invitation link once; it is never retrievable again |
-| `DELETE …/invitations/{invitation_id}` | Chair | Revoke |
+| `GET …/invitations` | Chair | Every invitation for the campaign, newest first, each with a status: pending, accepted, expired, or revoked. Returned whole, not paginated: a campaign has tens of these at most |
+| `POST …/invitations` | Chair | `{email, role}`. Returns `{invitation, link}`. The link is shown only in this response and is never retrievable again |
+| `DELETE …/invitations/{invitation_id}` | Chair | Revoke. Already revoked: still 204. Already accepted: 409. Not in this campaign: 404 |
 
 `…` stands for `/api/v1/campaigns/{campaign_id}` from here on.
 

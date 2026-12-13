@@ -52,6 +52,10 @@ var routePolicy = map[string]requirement{
 	"GET /api/v1/campaigns":               signedIn,
 	"POST /api/v1/campaigns":              organizationAdmin,
 	"GET /api/v1/campaigns/{campaign_id}": campaignLead,
+
+	"GET /api/v1/campaigns/{campaign_id}/invitations":                    campaignChair,
+	"POST /api/v1/campaigns/{campaign_id}/invitations":                   campaignChair,
+	"DELETE /api/v1/campaigns/{campaign_id}/invitations/{invitation_id}": campaignChair,
 }
 
 // campaignIDParam is the path parameter that names the campaign on every

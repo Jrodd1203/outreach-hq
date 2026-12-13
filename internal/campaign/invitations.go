@@ -12,6 +12,7 @@ import (
 	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/db"
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
+	"github.com/Jrodd1203/outreach-hq/internal/mail"
 	"github.com/Jrodd1203/outreach-hq/internal/token"
 )
 
@@ -23,6 +24,13 @@ var (
 	// that can still be used. It deliberately does not say why: unknown,
 	// expired, revoked, and already accepted look the same.
 	ErrInvitationInvalid = errors.New("invitation is not valid")
+
+	// ErrInvitationNotFound means the campaign has no invitation with that ID.
+	ErrInvitationNotFound = errors.New("invitation not found")
+
+	// ErrInvitationAccepted means the invitation has been used, so there is
+	// nothing left to revoke. Removing the member is a different action.
+	ErrInvitationAccepted = errors.New("invitation has already been accepted")
 
 	// ErrMembershipDeactivated means the user was a member and has been
 	// deactivated. An invitation does not undo that; an admin or chair must
@@ -49,6 +57,127 @@ type InvitationPreview struct {
 	CampaignRole *string
 	GrantsAdmin  bool
 	ExpiresAt    time.Time
+}
+
+// CampaignInvitation is an invitation as a chair sees it in the campaign's list.
+type CampaignInvitation struct {
+	ID    uuid.UUID
+	Email string
+	Role  string
+	// Status is "pending", "accepted", "expired", or "revoked".
+	Status string
+	// InvitedByName is nil when the inviter is unknown.
+	InvitedByName *string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	AcceptedAt    *time.Time
+}
+
+// InvitationLink builds the link a person follows to accept an invitation.
+//
+// The token is in the URL fragment, the part after #. Browsers never send the
+// fragment to a server, so the token cannot end up in access logs, proxy
+// logs, or Referer headers. The frontend reads it and posts it to the API.
+func InvitationLink(baseURL, inviteToken string) string {
+	return baseURL + "/invite#token=" + inviteToken
+}
+
+// InviteToCampaign creates an invitation for email to join campaignID with
+// role, on behalf of actorID. The caller must already have established that
+// actorID may manage the campaign, and that it belongs to organizationID.
+func (s *Service) InviteToCampaign(ctx context.Context, actorID, organizationID, campaignID uuid.UUID, email, role string) (Invitation, error) {
+	var fields []FieldError
+	email, err := mail.NormalizeAddress(email)
+	if err != nil {
+		fields = append(fields, FieldError{"email", "must be a single email address"})
+	}
+	if role != "lead" && role != "chair" {
+		fields = append(fields, FieldError{"role", "must be lead or chair"})
+	}
+	if len(fields) > 0 {
+		return Invitation{}, &ValidationError{Fields: fields}
+	}
+
+	var created Invitation
+	err = db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+		var err error
+		created, err = s.createInvitation(ctx, q, newInvitation{
+			organizationID: organizationID,
+			campaignID:     &campaignID,
+			campaignRole:   &role,
+			email:          email,
+			invitedBy:      &actorID,
+		})
+		return err
+	})
+	if err != nil {
+		return Invitation{}, err
+	}
+	return created, nil
+}
+
+// ListCampaignInvitations returns every invitation to campaignID, newest first.
+func (s *Service) ListCampaignInvitations(ctx context.Context, campaignID uuid.UUID) ([]CampaignInvitation, error) {
+	rows, err := dbgen.New(s.pool).ListCampaignInvitations(ctx, uuid.NullUUID{UUID: campaignID, Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("list campaign invitations: %w", err)
+	}
+
+	invitations := make([]CampaignInvitation, 0, len(rows))
+	for _, row := range rows {
+		invitation := CampaignInvitation{
+			ID:            row.ID,
+			Email:         row.Email,
+			Status:        row.Status,
+			InvitedByName: row.InvitedByName,
+			CreatedAt:     row.CreatedAt,
+			ExpiresAt:     row.ExpiresAt,
+			AcceptedAt:    row.AcceptedAt,
+		}
+		if row.CampaignRole != nil {
+			invitation.Role = *row.CampaignRole
+		}
+		invitations = append(invitations, invitation)
+	}
+	return invitations, nil
+}
+
+// RevokeCampaignInvitation cancels an invitation to campaignID so its link
+// stops working. Revoking one that is already revoked is not an error.
+//
+// It returns ErrInvitationNotFound if the campaign has no such invitation,
+// including when the ID belongs to another campaign, and ErrInvitationAccepted
+// if the invitation has already been used.
+func (s *Service) RevokeCampaignInvitation(ctx context.Context, actorID, organizationID, campaignID, invitationID uuid.UUID) error {
+	return db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+		inv, err := q.LockCampaignInvitation(ctx, dbgen.LockCampaignInvitationParams{
+			ID:         invitationID,
+			CampaignID: uuid.NullUUID{UUID: campaignID, Valid: true},
+		})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrInvitationNotFound
+		case err != nil:
+			return fmt.Errorf("lock invitation: %w", err)
+		case inv.AcceptedAt != nil:
+			return ErrInvitationAccepted
+		case inv.RevokedAt != nil:
+			return nil
+		}
+
+		if err := q.RevokeInvitation(ctx, inv.ID); err != nil {
+			return fmt.Errorf("revoke invitation: %w", err)
+		}
+		return audit.Record(ctx, q, audit.Entry{
+			OrganizationID: organizationID,
+			CampaignID:     &campaignID,
+			ActorUserID:    &actorID,
+			Action:         "invitation.revoke",
+			EntityType:     "invitation",
+			EntityID:       inv.ID.String(),
+			Detail:         map[string]any{"email": inv.Email},
+		})
+	})
 }
 
 // newInvitation describes an invitation to create.

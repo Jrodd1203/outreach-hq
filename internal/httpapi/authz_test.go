@@ -20,7 +20,10 @@ import (
 // is a real case.
 type org struct {
 	app
+	orgID                uuid.UUID
 	campaignA, campaignB uuid.UUID
+	// invitationA is a pending invitation to campaign A.
+	invitationA uuid.UUID
 	// Session cookies, by who they belong to.
 	admin        *http.Cookie // organization admin, member of no campaign
 	chairA       *http.Cookie // chair of campaign A
@@ -36,10 +39,10 @@ func newOrg(t *testing.T) org {
 	ctx := context.Background()
 	o := org{app: newApp(t, nil)}
 
-	var orgID uuid.UUID
-	if err := o.pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('Example Org') RETURNING id`).Scan(&orgID); err != nil {
+	if err := o.pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('Example Org') RETURNING id`).Scan(&o.orgID); err != nil {
 		t.Fatalf("insert organization: %v", err)
 	}
+	orgID := o.orgID
 	const insertCampaign = `INSERT INTO campaigns (organization_id, name, timezone, starts_on)
 	                        VALUES ($1, $2, 'America/New_York', $3) RETURNING id`
 	if err := o.pool.QueryRow(ctx, insertCampaign, orgID, "Campaign A", "2026-09-01").Scan(&o.campaignA); err != nil {
@@ -47,6 +50,12 @@ func newOrg(t *testing.T) org {
 	}
 	if err := o.pool.QueryRow(ctx, insertCampaign, orgID, "Campaign B", "2025-09-01").Scan(&o.campaignB); err != nil {
 		t.Fatalf("insert campaign B: %v", err)
+	}
+	if err := o.pool.QueryRow(ctx,
+		`INSERT INTO invitations (organization_id, campaign_id, campaign_role, email, token_hash, expires_at)
+		 VALUES ($1, $2, 'lead', 'invited@example.org', '\x00', now() + interval '7 days') RETURNING id`,
+		orgID, o.campaignA).Scan(&o.invitationA); err != nil {
+		t.Fatalf("insert invitation: %v", err)
 	}
 
 	// person signs someone in and gives them the standing described.
@@ -170,9 +179,19 @@ func TestAuthorizationMatrix(t *testing.T) {
 		"GET /api/v1/campaigns":               signedIn,
 		"POST /api/v1/campaigns":              organizationAdmin,
 		"GET /api/v1/campaigns/{campaign_id}": campaignLead,
+
+		"GET /api/v1/campaigns/{campaign_id}/invitations":                    campaignChair,
+		"POST /api/v1/campaigns/{campaign_id}/invitations":                   campaignChair,
+		"DELETE /api/v1/campaigns/{campaign_id}/invitations/{invitation_id}": campaignChair,
 	}
 
 	o := newOrg(t)
+	// Path parameters are filled with things that exist in campaign A, so an
+	// allowed caller never gets a 404 that could be mistaken for a refusal.
+	fill := strings.NewReplacer(
+		"{campaign_id}", o.campaignA.String(),
+		"{invitation_id}", o.invitationA.String(),
+	)
 	router, ok := o.handler.(chi.Routes)
 	if !ok {
 		t.Fatalf("router is %T, want something chi can walk", o.handler)
@@ -189,7 +208,7 @@ func TestAuthorizationMatrix(t *testing.T) {
 			return nil
 		}
 		want := expectations[required]
-		path := strings.ReplaceAll(pattern, "{campaign_id}", o.campaignA.String())
+		path := fill.Replace(pattern)
 		if strings.Contains(path, "{") {
 			t.Errorf("%s has a path parameter this test does not know how to fill", key)
 			return nil

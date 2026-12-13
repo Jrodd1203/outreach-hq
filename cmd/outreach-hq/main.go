@@ -155,6 +155,7 @@ func serve(ctx context.Context, inv invocation) error {
 			AllowDevLogin: devLogin,
 		}),
 		Campaigns:     campaign.NewService(pool, campaign.Options{}),
+		BaseURL:       cfg.BaseURL,
 		SecureCookies: cfg.SecureCookies(),
 		DevLogin:      devLogin,
 	})
@@ -250,17 +251,8 @@ func bootstrap(ctx context.Context, inv invocation) error {
 	fmt.Fprint(inv.stdout, "Send this link to the first admin. It works once and expires ")
 	fmt.Fprintf(inv.stdout, "%s.\n", result.Invitation.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC"))
 	fmt.Fprint(inv.stdout, "Whoever opens it and signs in becomes an admin, so send it privately.\n\n")
-	fmt.Fprintf(inv.stdout, "  %s\n", invitationLink(cfg.BaseURL, result.Invitation.Token))
+	fmt.Fprintf(inv.stdout, "  %s\n", campaign.InvitationLink(cfg.BaseURL, result.Invitation.Token))
 	return nil
-}
-
-// invitationLink builds the link a person follows to accept an invitation.
-//
-// The token is in the URL fragment, the part after #. Browsers never send the
-// fragment to a server, so the token cannot end up in access logs, proxy
-// logs, or Referer headers. The frontend reads it and posts it to the API.
-func invitationLink(baseURL, inviteToken string) string {
-	return baseURL + "/invite#token=" + inviteToken
 }
 
 // newLogger writes JSON everywhere except development, where text is easier to read.

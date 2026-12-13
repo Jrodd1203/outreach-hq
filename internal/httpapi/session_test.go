@@ -39,6 +39,7 @@ func newApp(t *testing.T, configure func(*Options)) app {
 		Logger:   slog.New(slog.NewJSONHandler(logs, nil)),
 		Database: fakeDB{},
 		DevLogin: true,
+		BaseURL:  "https://outreach.example.org",
 	}
 	if configure != nil {
 		configure(&opts)
