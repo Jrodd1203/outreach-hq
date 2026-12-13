@@ -24,3 +24,11 @@ WHERE cm.user_id = $1
   AND cm.deactivated_at IS NULL
   AND om.deactivated_at IS NULL
 ORDER BY c.starts_on DESC, c.name;
+
+-- name: GetCampaignMember :one
+SELECT * FROM campaign_members
+WHERE campaign_id = $1 AND user_id = $2;
+
+-- name: CreateCampaignMember :exec
+INSERT INTO campaign_members (campaign_id, organization_id, user_id, role)
+VALUES ($1, $2, $3, $4);

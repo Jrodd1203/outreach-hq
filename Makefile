@@ -45,6 +45,10 @@ migrate: db-up ## Apply pending database migrations to the local database
 	@test -f .env || { echo "No .env file. Run: cp .env.example .env"; exit 1; }
 	go run ./cmd/outreach-hq migrate
 
+.PHONY: bootstrap
+bootstrap: migrate ## Create the local organization: make bootstrap ORG="Name" ADMIN_EMAIL=you@example.org
+	go run ./cmd/outreach-hq bootstrap -org "$(ORG)" -admin-email "$(ADMIN_EMAIL)"
+
 .PHONY: dev
 dev: migrate ## Start PostgreSQL, apply migrations, and run the server with settings from .env
 	go run ./cmd/outreach-hq serve

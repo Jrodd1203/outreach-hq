@@ -111,7 +111,7 @@ Whether leads may see team totals is proposed, not confirmed (P-22, Q-05).
 | `POST /auth/logout` | Deletes the session |
 | `POST /auth/dev-login` | Development only. Signs in as a seeded user. Not registered outside `APP_ENV=development` |
 | `GET /api/v1/me` | The signed-in user, organization membership, admin flag, and campaign memberships with roles |
-| `GET /api/v1/invitations/lookup?token=` | Public. Returns the campaign name, role, and whether the invitation is still valid, for the acceptance screen |
+| `POST /api/v1/invitations/lookup` | Public. Body `{token}`. Returns the organization name, campaign name, and role for the acceptance screen, or 404 if the invitation cannot be used. A `POST` so the token never appears in a URL |
 | `POST /api/v1/invitations/accept` | Signed-in user accepts `{token}` |
 
 ### 3.2 Organization (admin)

@@ -111,6 +111,10 @@ granting admin to a successor and revoking your own.
 **P-21 — The application sends no email at all in V0.1.**
 Invitations are single-use links that the inviter copies and delivers. This removes a mail
 provider dependency and keeps A-07 trivially true.
+The token sits in the URL fragment (`/invite#token=…`), which browsers never send to a
+server, so it cannot leak through access logs, proxy logs, or `Referer` headers. The
+frontend reads it and posts it to the API in a request body. An invitation never
+reactivates a deactivated member; reactivation is a separate, deliberate action.
 
 **P-22 — Leads see their own data plus team totals without a per-lead breakdown.**
 No leaderboard unless chairs ask for one. See Q-05.
@@ -122,6 +126,9 @@ email domain is never assumed internal, because university departments can be sp
 **P-26 — Bootstrap through a CLI command.**
 `outreach-hq bootstrap` creates the organization and prints a one-time admin invitation
 link. No environment variable grants admin based on an email claim.
+While the organization has no active admin, running it again issues a fresh link and
+cancels earlier ones, which covers an expired first link and recovery after the only admin
+is deactivated. Once an active admin exists it refuses.
 
 ### Data model and analytics
 

@@ -4,9 +4,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -15,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
+	"github.com/Jrodd1203/outreach-hq/internal/token"
 )
 
 const (
@@ -26,12 +24,7 @@ const (
 	// touchInterval limits how often a session's last-seen time is written,
 	// so an active user does not cause a database write on every request.
 	touchInterval = 5 * time.Minute
-
-	tokenBytes = 32
 )
-
-// tokenLength is the length of an encoded session token.
-var tokenLength = base64.RawURLEncoding.EncodedLen(tokenBytes)
 
 // ErrUnauthenticated means the token does not identify a live session. It
 // deliberately does not say why: unknown, expired, and idle look the same.
@@ -77,15 +70,14 @@ func NewService(q *dbgen.Queries, opts Options) *Service {
 
 // StartSession signs userID in and returns the new session's token.
 func (s *Service) StartSession(ctx context.Context, userID uuid.UUID) (Session, error) {
-	raw := make([]byte, tokenBytes)
-	if _, err := rand.Read(raw); err != nil {
-		return Session{}, fmt.Errorf("generate session token: %w", err)
+	sessionToken, err := token.New()
+	if err != nil {
+		return Session{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
 	expiresAt := s.now().Add(SessionLifetime)
 
 	if _, err := s.q.CreateSession(ctx, dbgen.CreateSessionParams{
-		TokenHash: hashToken(token),
+		TokenHash: token.Hash(sessionToken),
 		UserID:    userID,
 		ExpiresAt: expiresAt,
 	}); err != nil {
@@ -94,18 +86,17 @@ func (s *Service) StartSession(ctx context.Context, userID uuid.UUID) (Session, 
 	if err := s.q.RecordUserLogin(ctx, userID); err != nil {
 		return Session{}, fmt.Errorf("record login: %w", err)
 	}
-	return Session{Token: token, ExpiresAt: expiresAt}, nil
+	return Session{Token: sessionToken, ExpiresAt: expiresAt}, nil
 }
 
-// Authenticate returns the identity behind token, or ErrUnauthenticated if
+// Authenticate returns the identity behind sessionToken, or ErrUnauthenticated if
 // the token is unknown, expired, or has been idle too long.
-func (s *Service) Authenticate(ctx context.Context, token string) (Identity, error) {
-	// Anything that is not the shape of a token cannot match a stored hash.
-	if len(token) != tokenLength {
+func (s *Service) Authenticate(ctx context.Context, sessionToken string) (Identity, error) {
+	if !token.WellFormed(sessionToken) {
 		return Identity{}, ErrUnauthenticated
 	}
 
-	session, err := s.q.GetSessionByTokenHash(ctx, hashToken(token))
+	session, err := s.q.GetSessionByTokenHash(ctx, token.Hash(sessionToken))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Identity{}, ErrUnauthenticated
 	}
@@ -129,21 +120,14 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Identity, err
 	return Identity{UserID: session.UserID, SessionID: session.ID}, nil
 }
 
-// EndSession signs out the session behind token. Ending a session that does
+// EndSession signs out the session behind sessionToken. Ending a session that does
 // not exist is not an error, so signing out twice is harmless.
-func (s *Service) EndSession(ctx context.Context, token string) error {
-	if len(token) != tokenLength {
+func (s *Service) EndSession(ctx context.Context, sessionToken string) error {
+	if !token.WellFormed(sessionToken) {
 		return nil
 	}
-	if err := s.q.DeleteSessionByTokenHash(ctx, hashToken(token)); err != nil {
+	if err := s.q.DeleteSessionByTokenHash(ctx, token.Hash(sessionToken)); err != nil {
 		return fmt.Errorf("delete session: %w", err)
 	}
 	return nil
-}
-
-// hashToken returns what is stored for a session token. A plain SHA-256 is
-// enough because the token is 256 random bits, not a guessable password.
-func hashToken(token string) []byte {
-	sum := sha256.Sum256([]byte(token))
-	return sum[:]
 }

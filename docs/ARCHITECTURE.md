@@ -49,7 +49,7 @@ The binary has subcommands:
 | `outreach-hq serve` | Runs the API and the worker in one process. The default, and the cheapest deployment |
 | `outreach-hq serve --mode=api` / `--mode=worker` | Runs one half only, if they ever need to scale or fail independently |
 | `outreach-hq migrate` | Applies Goose migrations (embedded in the binary). `serve` never migrates: it logs a warning and `/readyz` returns 503 until the schema is current, so a deployment must run `migrate` before or alongside `serve` |
-| `outreach-hq bootstrap` | Creates the organization and prints a one-time admin invitation link |
+| `outreach-hq bootstrap -org NAME -admin-email EMAIL` | Creates the organization and prints a one-time admin invitation link to standard output. The link is a secret and never passes through the logger |
 | `outreach-hq seed` | Loads the synthetic demo dataset (refuses to run when `APP_ENV=production`) |
 
 Running several instances is safe: sync sources are claimed with a database lease (§5.1),
@@ -75,7 +75,8 @@ internal/
   httpapi/apigen/       oapi-codegen output; never edited by hand
   auth/                 OIDC login, sessions, the authorization policy
   campaign/             organizations, campaigns, members, invitations, aliases
-  mail/                 Provider interface and normalized message types
+  token/                random secrets (session and invitation tokens) and their hashes
+  mail/                 email address normalization; later the Provider interface and message types
   mail/msgraph/         Microsoft Graph implementation
   mail/fake/            fixture-backed implementation for demos and tests
   sync/                 worker loop, leasing, backoff, health
@@ -317,6 +318,7 @@ configured issuer (P-05), using `coreos/go-oidc` for discovery and ID token veri
   "no access" page.
 - Accepting an invitation requires the single-use token from the link plus a completed
   sign-in. When the provider asserts a verified email, it must match the invited address.
+  (The email check arrives with OpenID Connect sign-in; dev login has no verified email.)
 - In development only (`APP_ENV=development`), a dev login endpoint signs in as any
   seeded user so the demo works without an identity provider. The route is not registered
   in other environments, and startup fails if it is somehow enabled in production.

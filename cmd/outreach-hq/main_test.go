@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -31,7 +32,7 @@ func TestRunExitCodes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			if got := run(context.Background(), tt.args, noEnv, &stderr); got != tt.wantCode {
+			if got := run(context.Background(), tt.args, noEnv, io.Discard, &stderr); got != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", got, tt.wantCode)
 			}
 			if !strings.Contains(stderr.String(), tt.wantStderr) {
@@ -45,7 +46,7 @@ func TestServeFailsOnInvalidConfig(t *testing.T) {
 	getenv := envFrom(map[string]string{"PORT": "not-a-port"})
 
 	var stderr bytes.Buffer
-	if got := run(context.Background(), []string{"serve"}, getenv, &stderr); got != 1 {
+	if got := run(context.Background(), []string{"serve"}, getenv, io.Discard, &stderr); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
 	}
 	for _, want := range []string{"PORT", "DATABASE_URL is required"} {
@@ -67,7 +68,7 @@ func TestServeFailsWhenDatabaseIsUnreachable(t *testing.T) {
 	})
 
 	var stderr bytes.Buffer
-	if got := run(context.Background(), []string{"serve"}, getenv, &stderr); got != 1 {
+	if got := run(context.Background(), []string{"serve"}, getenv, io.Discard, &stderr); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
 	}
 	if !strings.Contains(stderr.String(), "connect to database") {
@@ -87,7 +88,7 @@ func TestMigrateAppliesMigrationsAndCanRunAgain(t *testing.T) {
 	migrateOnce := func() string {
 		t.Helper()
 		var stderr bytes.Buffer
-		if got := run(context.Background(), []string{"migrate"}, getenv, &stderr); got != 0 {
+		if got := run(context.Background(), []string{"migrate"}, getenv, io.Discard, &stderr); got != 0 {
 			t.Fatalf("exit code = %d, want 0; stderr: %s", got, stderr.String())
 		}
 		if !strings.Contains(stderr.String(), "database migrations complete") {
@@ -112,7 +113,7 @@ func TestMigrateFailsWhenDatabaseIsUnreachable(t *testing.T) {
 	})
 
 	var stderr bytes.Buffer
-	if got := run(context.Background(), []string{"migrate"}, getenv, &stderr); got != 1 {
+	if got := run(context.Background(), []string{"migrate"}, getenv, io.Discard, &stderr); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
 	}
 	if strings.Contains(stderr.String(), "hunter2secret") {
@@ -131,7 +132,7 @@ func TestServeWarnsWhenMigrationsArePending(t *testing.T) {
 		"DATABASE_URL": dbtest.NewDatabase(t), // empty: nothing applied
 	})
 
-	if got := run(ctx, []string{"serve"}, getenv, stderr); got != 0 {
+	if got := run(ctx, []string{"serve"}, getenv, io.Discard, stderr); got != 0 {
 		t.Errorf("exit code = %d, want 0; stderr: %s", got, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "migrations are pending") {
@@ -153,7 +154,7 @@ func TestServeStopsWhenContextIsCancelled(t *testing.T) {
 		"DATABASE_URL": databaseURL,
 	})
 
-	if got := run(ctx, []string{"serve"}, getenv, stderr); got != 0 {
+	if got := run(ctx, []string{"serve"}, getenv, io.Discard, stderr); got != 0 {
 		t.Errorf("exit code = %d, want 0; stderr: %s", got, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "http server listening") {

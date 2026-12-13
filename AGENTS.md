@@ -75,6 +75,11 @@ and work only within it.
   After changing either directory run `make generate` and commit the result. Never edit
   `internal/db/dbgen` by hand.
 - Network calls never happen inside a database transaction.
+- A change that touches several rows goes through `db.InTx`, and its audit entry is
+  written with `audit.Record` in the same transaction.
+- Secrets given to a person (session tokens, invitation tokens) come from
+  `internal/token`. Store only `token.Hash`. Never log them, and never put them in a URL
+  path or query string; invitation links carry the token in the fragment.
 - Provider cursors and tokens are opaque to everything outside `internal/mail`.
 - Timestamps are UTC `timestamptz`. Reporting periods are resolved in Go from the
   campaign timezone, in one place (`internal/analytics`). Clients never compute them.
@@ -104,6 +109,7 @@ Available now. When targets change, update this section in the same commit.
 | --- | --- |
 | `make dev` | Start the local PostgreSQL, apply migrations, and run the server with settings from `.env` |
 | `make migrate` | Apply pending migrations to the local database |
+| `make bootstrap ORG="Name" ADMIN_EMAIL=you@example.org` | Create the local organization and print a one-time admin link |
 | `make db-up` / `make db-down` | Start or stop the local PostgreSQL (host port 54320; data is kept) |
 | `make db-reset` | Delete the local database and all its data, then start a fresh one |
 | `make test` | Start PostgreSQL and run all Go tests, including integration tests |

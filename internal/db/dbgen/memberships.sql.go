@@ -11,6 +11,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const createCampaignMember = `-- name: CreateCampaignMember :exec
+INSERT INTO campaign_members (campaign_id, organization_id, user_id, role)
+VALUES ($1, $2, $3, $4)
+`
+
+type CreateCampaignMemberParams struct {
+	CampaignID     uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Role           string
+}
+
+func (q *Queries) CreateCampaignMember(ctx context.Context, arg CreateCampaignMemberParams) error {
+	_, err := q.db.Exec(ctx, createCampaignMember,
+		arg.CampaignID,
+		arg.OrganizationID,
+		arg.UserID,
+		arg.Role,
+	)
+	return err
+}
+
 const getActiveOrganizationMembership = `-- name: GetActiveOrganizationMembership :one
 SELECT o.id, o.name, m.is_admin
 FROM organization_members m
@@ -33,6 +55,30 @@ func (q *Queries) GetActiveOrganizationMembership(ctx context.Context, userID uu
 	row := q.db.QueryRow(ctx, getActiveOrganizationMembership, userID)
 	var i GetActiveOrganizationMembershipRow
 	err := row.Scan(&i.ID, &i.Name, &i.IsAdmin)
+	return i, err
+}
+
+const getCampaignMember = `-- name: GetCampaignMember :one
+SELECT campaign_id, organization_id, user_id, role, joined_at, deactivated_at FROM campaign_members
+WHERE campaign_id = $1 AND user_id = $2
+`
+
+type GetCampaignMemberParams struct {
+	CampaignID uuid.UUID
+	UserID     uuid.UUID
+}
+
+func (q *Queries) GetCampaignMember(ctx context.Context, arg GetCampaignMemberParams) (CampaignMember, error) {
+	row := q.db.QueryRow(ctx, getCampaignMember, arg.CampaignID, arg.UserID)
+	var i CampaignMember
+	err := row.Scan(
+		&i.CampaignID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.Role,
+		&i.JoinedAt,
+		&i.DeactivatedAt,
+	)
 	return i, err
 }
 

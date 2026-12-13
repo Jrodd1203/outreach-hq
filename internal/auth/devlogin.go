@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/mail"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
+	"github.com/Jrodd1203/outreach-hq/internal/mail"
 )
 
 // DevIssuer is the identity issuer recorded for users created by DevLogin. It
@@ -20,7 +20,7 @@ var (
 	// ErrDevLoginDisabled is returned by DevLogin outside development.
 	ErrDevLoginDisabled = errors.New("dev login is disabled")
 	// ErrInvalidEmail is returned when an address is not a plain email address.
-	ErrInvalidEmail = errors.New("invalid email address")
+	ErrInvalidEmail = mail.ErrInvalidAddress
 )
 
 // DevLogin signs in as the user with the given email, creating the user on
@@ -32,7 +32,7 @@ func (s *Service) DevLogin(ctx context.Context, email, displayName string) (Sess
 		return Session{}, ErrDevLoginDisabled
 	}
 
-	email, err := normalizeEmail(email)
+	email, err := mail.NormalizeAddress(email)
 	if err != nil {
 		return Session{}, err
 	}
@@ -58,15 +58,4 @@ func (s *Service) DevLogin(ctx context.Context, email, displayName string) (Sess
 	}
 
 	return s.StartSession(ctx, user.ID)
-}
-
-// normalizeEmail lowercases and trims an address and rejects anything that is
-// not a bare address, such as "Name <a@b.c>" or a list.
-func normalizeEmail(raw string) (string, error) {
-	email := strings.ToLower(strings.TrimSpace(raw))
-	parsed, err := mail.ParseAddress(email)
-	if err != nil || parsed.Address != email || parsed.Name != "" {
-		return "", ErrInvalidEmail
-	}
-	return email, nil
 }
