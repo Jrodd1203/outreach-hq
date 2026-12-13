@@ -65,10 +65,16 @@ audit_logs  (references organization, optionally campaign and actor)
 This is the intended content of the first migrations. Split it into a few migration files
 by group when implementing.
 
-**Partly executed.** Section 3.1 exists as migration `00001_identity_and_tenancy.sql` and
-is covered by integration tests. Sections 3.2 to 3.5 were reviewed by hand during planning
-but have not yet been run against a PostgreSQL server. As each becomes a migration, fix
-any error here in the same change.
+**Partly executed.** These parts exist as migrations and are covered by integration tests:
+
+| Migration | Covers |
+| --- | --- |
+| `00001_identity_and_tenancy.sql` | Section 3.1 |
+| `00002_campaigns_and_people.sql` | Section 3.2, and `audit_logs` with its trigger from section 3.5 |
+
+Sections 3.3 and 3.4, and the rest of 3.5, were reviewed by hand during planning but have
+not yet been run against a PostgreSQL server. As each becomes a migration, fix any error
+here in the same change.
 
 ### 3.1 Identity and tenancy
 
@@ -161,7 +167,8 @@ CREATE TABLE invitations (
     created_at      timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (campaign_id, organization_id) REFERENCES campaigns (id, organization_id),
     CHECK ((campaign_id IS NULL) = (campaign_role IS NULL)),
-    CHECK (campaign_id IS NOT NULL OR grants_admin)
+    CHECK (campaign_id IS NOT NULL OR grants_admin),
+    CHECK ((accepted_at IS NULL) = (accepted_by IS NULL))
 );
 
 CREATE TABLE email_aliases (
@@ -357,7 +364,8 @@ CREATE TABLE audit_logs (
 ```
 
 `audit_logs` is append-only. No update or delete query exists for it, and a
-`BEFORE UPDATE OR DELETE` trigger raises an exception as a backstop.
+`BEFORE UPDATE OR DELETE` trigger raises an exception (SQLSTATE `23001`) as a backstop.
+The retention purge in section 8 must therefore drop or disable the trigger deliberately.
 
 Audited actions in V0.1: invitation created, accepted, revoked; member role, activation,
 or admin flag changed; alias added or removed; campaign settings changed; target set or
@@ -380,6 +388,7 @@ CREATE INDEX ON sync_sources (next_sync_at) WHERE status = 'active';
 CREATE INDEX ON sessions (user_id);
 CREATE INDEX ON sessions (expires_at);
 CREATE INDEX ON invitations (campaign_id);
+CREATE INDEX ON email_aliases (organization_id, user_id);
 CREATE INDEX ON correction_requests (campaign_id, status);
 CREATE INDEX ON audit_logs (organization_id, created_at);
 CREATE INDEX ON audit_logs (campaign_id, created_at) WHERE campaign_id IS NOT NULL;
