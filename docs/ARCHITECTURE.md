@@ -86,7 +86,7 @@ internal/
   mail/msgraph/         Microsoft Graph implementation
   mail/fake/            fixture-backed implementation for demos and tests
   sync/                 worker loop, leasing, backoff, health
-  ingest/               normalize, deduplicate, thread, store
+  ingest/               normalize, deduplicate, thread, store; apply classification to stored messages
   classify/             pure classification and attribution rules
   analytics/            period resolution and metric queries
   targets/              target rules and resolution
@@ -267,19 +267,34 @@ recompute in §6 runs after the round.
 Classification is a pure function over a whole campaign (P-19):
 
 ```
-classify.Campaign(messages, recipients, aliases, internalAddresses) -> []Decision
+classify.Campaign(messages, aliases, mailboxAddresses, otherInternalAddresses, internalDomains) -> []Decision
 ```
 
 It runs after each sync round and after any change to its inputs: an alias added, an
-internal domain changed, a correction approved, a manual override. The caller writes back
-only the rows whose decision changed.
+internal domain changed, a correction approved, a manual override. The caller,
+`ingest.Service.Reclassify`, loads the inputs, runs the function, and writes back only
+the rows whose decision changed, in one transaction. A run that changes nothing writes
+nothing. It locks the campaign row first, so two runs for one campaign take turns and an
+older run cannot finish last with stale decisions.
+
+What the inputs are:
+
+- **Aliases** are the registered addresses of the campaign's members, deactivated ones
+  included.
+- **Other internal addresses** are addresses registered to people in the organization who
+  are not members of this campaign. They are the organization's own, so mail from them
+  is `internal`, but nobody in this campaign can be credited with it.
+- **Mailbox addresses** are those of every mailbox the organization has connected,
+  including disconnected ones.
+- **Internal domains** are the ones an admin has listed.
 
 Rules for the recompute:
 
 - A message with `classification_source = 'manual'` keeps its classification.
 - A message with `attribution_source = 'manual'` keeps its attributed member.
-- Rule-based attribution is never removed once set. Deleting an alias stops future
-  matches; it does not un-attribute history.
+- A message that an earlier run attributed to a member as its sender stays that member's.
+  Deleting an alias stops future matches; it does not un-attribute history. The earlier
+  attribution is read from the stored row and passed in, so the function stays pure.
 - Messages are processed in `(sent_at, id)` order, so "first contact" is stable no matter
   what order mail was imported in.
 
@@ -316,8 +331,9 @@ Details the table leaves out:
   It is a conversation, and it must not count toward a target.
 - **Only outreach reaches people.** Internal mail, and mail a chair has marked
   `unrelated`, does not make its recipients "contacted".
-- **A chair's attribution** means "this message belongs to that member". On mail a member
-  sent, it says who sent it, overriding the alias table. On mail from an unregistered
+- **A chair's attribution** means "this message belongs to that member", and it stands on
+  every message whatever the rules classify it as. On mail a member sent, it says who
+  sent it, overriding the alias table. On mail from an unregistered
   address that answers nothing and is written to outside people, it makes the message that
   member's outreach. On an answer, it overrides whom the answer is credited to.
 - **History survives alias removal.** A message an earlier run attributed to a member as

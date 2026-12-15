@@ -119,6 +119,10 @@ type Input struct {
 	Aliases map[string]uuid.UUID
 	// MailboxAddresses are the addresses of the connected tracking mailboxes.
 	MailboxAddresses []string
+	// OtherInternalAddresses are addresses of the organization's own people
+	// who are not members of this campaign. Mail from them is internal and
+	// belongs to nobody; mail to them reaches no outside contact.
+	OtherInternalAddresses []string
 	// InternalDomains are the domains an admin has listed as the
 	// organization's own. Nothing else is ever treated as internal by domain.
 	InternalDomains []string
@@ -176,6 +180,7 @@ type outbound struct {
 type classifier struct {
 	aliases         map[string]uuid.UUID
 	mailboxes       map[string]bool
+	otherInternal   map[string]bool
 	internalDomains map[string]bool
 
 	// contacted holds every outside address a member has written to.
@@ -194,6 +199,7 @@ func newClassifier(in Input) *classifier {
 	c := &classifier{
 		aliases:          in.Aliases,
 		mailboxes:        map[string]bool{},
+		otherInternal:    map[string]bool{},
 		internalDomains:  map[string]bool{},
 		contacted:        map[string]bool{},
 		lastTo:           map[string]outbound{},
@@ -204,6 +210,9 @@ func newClassifier(in Input) *classifier {
 	for _, address := range in.MailboxAddresses {
 		c.mailboxes[address] = true
 	}
+	for _, address := range in.OtherInternalAddresses {
+		c.otherInternal[address] = true
+	}
 	for _, domain := range in.InternalDomains {
 		c.internalDomains[strings.ToLower(domain)] = true
 	}
@@ -211,9 +220,10 @@ func newClassifier(in Input) *classifier {
 }
 
 // internal reports whether an address belongs to the organization: a
-// registered alias, a connected mailbox, or an address on a listed domain.
+// registered alias, a connected mailbox, another of the organization's people,
+// or an address on a listed domain.
 func (c *classifier) internal(address string) bool {
-	if _, isAlias := c.aliases[address]; isAlias || c.mailboxes[address] {
+	if _, isAlias := c.aliases[address]; isAlias || c.mailboxes[address] || c.otherInternal[address] {
 		return true
 	}
 	_, domain, found := strings.Cut(address, "@")
@@ -285,15 +295,15 @@ func (c *classifier) classify(m *Message) Decision {
 	}
 
 	// Whom the message belongs to.
+	memberSent := d.Classification.Outbound() || d.Classification == Internal
 	switch {
-	case d.Classification.Outbound() || d.Classification == Internal:
+	case memberSent && senderIsMember:
 		// Mail sent by a member belongs to that member.
-		if senderIsMember {
-			d.Member = &sender
-		}
+		d.Member = &sender
 	case m.ManualMember != nil:
+		// A chair's attribution stands whatever the message turned out to be.
 		d.Member = m.ManualMember
-	case isAnswer && d.Classification != Unrelated:
+	case isAnswer && !memberSent && d.Classification != Unrelated:
 		// Answers, including automatic ones and bounces, belong to the
 		// member whose outreach they answer.
 		d.Member = &matched.member

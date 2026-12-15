@@ -459,6 +459,41 @@ func TestAChairCanChangeWhoSentAMessage(t *testing.T) {
 	expect(t, d["m2"], "m2", classify.InboundHuman, classify.RuleMatchedInbound, &otherLead)
 }
 
+func TestAChairsAttributionStandsOnAnyMessage(t *testing.T) {
+	// Mail from the tracking mailbox is internal and has no member as its
+	// sender. A chair saying whose it is must still be kept.
+	fromMailbox := email("m1", 0, tracking, contact)
+	fromMailbox.ManualMember = &lead
+	// A bounce that matches no outreach, which a chair has assigned.
+	bounce := email("m2", 1, "mailer-daemon@mail.example", leadAddress)
+	bounce.ManualMember = &otherLead
+
+	d := decide(t, world(fromMailbox, bounce), "m1", "m2")
+	expect(t, d["m1"], "m1", classify.Internal, classify.RuleOtherInternal, &lead)
+	expect(t, d["m2"], "m2", classify.Bounce, classify.RuleDeliveryReport, &otherLead)
+}
+
+func TestTheOrganizationsOtherPeopleAreInternalButNotMembers(t *testing.T) {
+	const outsider = "volunteer@example.edu" // in the organization, not in this campaign
+	in := world(
+		// Mail from them is internal and belongs to nobody.
+		email("m1", 0, outsider, contact),
+		// Mail to them alone is internal mail.
+		email("m2", 1, leadAddress, outsider),
+		// They are not a contact: copying them on outreach does not make them one.
+		cc(outreach("m3", 2, leadAddress, contact), outsider),
+	)
+	in.OtherInternalAddresses = []string{outsider}
+
+	d := decide(t, in, "m1", "m2", "m3")
+	expect(t, d["m1"], "m1", classify.Internal, classify.RuleOtherInternal, nil)
+	expect(t, d["m2"], "m2", classify.Internal, classify.RuleMemberInternal, &lead)
+	expect(t, d["m3"], "m3", classify.InitialOutreach, classify.RuleMemberInitial, &lead)
+	if !slices.Contains(d["m3"].InternalRecipients, outsider) {
+		t.Errorf("internal recipients = %v, want them to include the organization's own person", d["m3"].InternalRecipients)
+	}
+}
+
 func TestRemovingAnAliasDoesNotRewriteHistory(t *testing.T) {
 	// The address is no longer registered, but an earlier run attributed
 	// these messages to the lead as their sender.
