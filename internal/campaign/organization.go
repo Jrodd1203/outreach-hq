@@ -81,7 +81,9 @@ func (s *Service) UpdateOrganization(ctx context.Context, actorID, organizationI
 	}
 
 	var updated dbgen.Organization
+	var domainsChanged bool
 	err := db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+		domainsChanged = false
 		current, err := q.LockOrganization(ctx, organizationID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrOrganizationNotFound
@@ -99,6 +101,7 @@ func (s *Service) UpdateOrganization(ctx context.Context, actorID, organizationI
 		}
 		if change.InternalDomains != nil && !slices.Equal(*change.InternalDomains, current.InternalDomains) {
 			domains = *change.InternalDomains
+			domainsChanged = true
 			detail["internal_domains"] = map[string]any{"before": current.InternalDomains, "after": domains}
 		}
 		if len(detail) == 0 {
@@ -125,6 +128,9 @@ func (s *Service) UpdateOrganization(ctx context.Context, actorID, organizationI
 	})
 	if err != nil {
 		return Organization{}, err
+	}
+	if domainsChanged {
+		s.classificationInputsChanged(ctx, organizationID)
 	}
 	return organizationFromRow(updated), nil
 }

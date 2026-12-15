@@ -85,6 +85,7 @@ func (s *Service) AddAlias(ctx context.Context, m Manager, userID uuid.UUID, add
 	if err != nil {
 		return Alias{}, err
 	}
+	s.classificationInputsChanged(ctx, m.OrganizationID)
 	return Alias{ID: created.ID, Address: created.Address}, nil
 }
 
@@ -94,7 +95,7 @@ func (s *Service) AddAlias(ctx context.Context, m Manager, userID uuid.UUID, add
 // It returns ErrMemberNotFound if userID is not a member of m's campaign and
 // ErrAliasNotFound if the alias is not theirs.
 func (s *Service) RemoveAlias(ctx context.Context, m Manager, userID, aliasID uuid.UUID) error {
-	return db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+	err := db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
 		if err := requireCampaignMember(ctx, q, m.CampaignID, userID); err != nil {
 			return err
 		}
@@ -121,6 +122,13 @@ func (s *Service) RemoveAlias(ctx context.Context, m Manager, userID, aliasID uu
 			Detail:         map[string]any{"user_id": userID.String(), "address": address},
 		})
 	})
+	if err != nil {
+		return err
+	}
+	// Mail already attributed through the address stays attributed. What
+	// changes is mail that was only ever internal because of it.
+	s.classificationInputsChanged(ctx, m.OrganizationID)
+	return nil
 }
 
 // requireCampaignMember returns ErrMemberNotFound unless userID has a

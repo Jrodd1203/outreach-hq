@@ -277,6 +277,13 @@ the rows whose decision changed, in one transaction. A run that changes nothing 
 nothing. It locks the campaign row first, so two runs for one campaign take turns and an
 older run cannot finish last with stale decisions.
 
+Changes made through the API trigger it themselves. After a sender address is added or
+removed, an invitation is accepted, or the internal domains change, the campaign service
+reclassifies every campaign of the organization, because addresses and domains belong to
+the organization. This happens after the change has been committed, in a separate
+transaction per campaign. If it fails, the change still stands and the failure is logged:
+classifications are derived data, and the campaign's next sync round reclassifies it.
+
 What the inputs are:
 
 - **Aliases** are the registered addresses of the campaign's members, deactivated ones

@@ -275,11 +275,13 @@ func (s *Service) AcceptInvitation(ctx context.Context, inviteToken string, user
 		return ErrInvitationInvalid
 	}
 
-	return db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
+	var organizationID uuid.UUID
+	err := db.InTx(ctx, s.pool, func(q *dbgen.Queries) error {
 		inv, err := q.LockUsableInvitation(ctx, token.Hash(inviteToken))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvitationInvalid
 		}
+		organizationID = inv.OrganizationID
 		if err != nil {
 			return fmt.Errorf("lock invitation: %w", err)
 		}
@@ -336,6 +338,13 @@ func (s *Service) AcceptInvitation(ctx context.Context, inviteToken string, user
 			EntityID:       inv.ID.String(),
 		})
 	})
+	if err != nil {
+		return err
+	}
+	// Joining registers the person's sign-in address, and makes addresses
+	// they already had count as a member's in the campaign they joined.
+	s.classificationInputsChanged(ctx, organizationID)
+	return nil
 }
 
 // joinOrganization makes userID an active member of the organization, with

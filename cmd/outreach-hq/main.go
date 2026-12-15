@@ -19,6 +19,8 @@ import (
 	// database means that works in container images that do not ship one.
 	_ "time/tzdata"
 
+	"github.com/google/uuid"
+
 	"github.com/Jrodd1203/outreach-hq/internal/audit"
 	"github.com/Jrodd1203/outreach-hq/internal/auth"
 	"github.com/Jrodd1203/outreach-hq/internal/campaign"
@@ -26,6 +28,7 @@ import (
 	"github.com/Jrodd1203/outreach-hq/internal/db"
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi"
+	"github.com/Jrodd1203/outreach-hq/internal/ingest"
 	"github.com/Jrodd1203/outreach-hq/internal/mail"
 )
 
@@ -179,13 +182,20 @@ func serve(ctx context.Context, inv invocation) error {
 		logger.Warn("no identity provider is configured: OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET are unset")
 	}
 
+	ingestion := ingest.NewService(pool)
 	router := httpapi.NewRouter(httpapi.Options{
 		Logger:   logger,
 		Database: db.Readiness{Pool: pool, Migrator: migrator},
 		Auth: auth.NewService(dbgen.New(pool), auth.Options{
 			AllowDevLogin: devLogin,
 		}),
-		Campaigns:        campaign.NewService(pool, campaign.Options{}),
+		Campaigns: campaign.NewService(pool, campaign.Options{
+			Logger: logger,
+			Reclassify: func(ctx context.Context, campaignID uuid.UUID) error {
+				_, err := ingestion.Reclassify(ctx, campaignID)
+				return err
+			},
+		}),
 		AuditLog:         audit.NewLog(pool),
 		BaseURL:          cfg.BaseURL,
 		SecureCookies:    cfg.SecureCookies(),

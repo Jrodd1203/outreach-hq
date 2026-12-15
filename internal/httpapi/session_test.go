@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Jrodd1203/outreach-hq/internal/audit"
@@ -21,6 +22,7 @@ import (
 	"github.com/Jrodd1203/outreach-hq/internal/db/dbgen"
 	"github.com/Jrodd1203/outreach-hq/internal/dbtest"
 	"github.com/Jrodd1203/outreach-hq/internal/httpapi/apigen"
+	"github.com/Jrodd1203/outreach-hq/internal/ingest"
 )
 
 // app is a router backed by a real database, as the binary builds it in
@@ -56,7 +58,16 @@ func newApp(t *testing.T, configure func(*Options)) app {
 		configure(&opts)
 	}
 	opts.Auth = auth.NewService(dbgen.New(pool), auth.Options{AllowDevLogin: opts.DevLogin})
-	opts.Campaigns = campaign.NewService(pool, campaign.Options{})
+	// Wired as in production: changing what the classification rules look at
+	// reclassifies the stored messages.
+	ingestion := ingest.NewService(pool)
+	opts.Campaigns = campaign.NewService(pool, campaign.Options{
+		Logger: opts.Logger,
+		Reclassify: func(ctx context.Context, campaignID uuid.UUID) error {
+			_, err := ingestion.Reclassify(ctx, campaignID)
+			return err
+		},
+	})
 	opts.AuditLog = audit.NewLog(pool)
 
 	return app{handler: NewRouter(opts), pool: pool, campaigns: opts.Campaigns, logs: logs, idp: idp}
