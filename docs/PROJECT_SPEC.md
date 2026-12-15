@@ -238,7 +238,7 @@ can be scoped to one member (messages attributed to that member) or to the team.
 | Metric | Definition |
 | --- | --- |
 | `outbound_total` | Outbound messages with `sent_at` in `P` |
-| `initial_outreach` | Messages in `P` classified `initial_outreach`: the first contact for at least one contact address in the campaign |
+| `initial_outreach` | Messages in `P` classified `initial_outreach`: the first contact for at least one contact address in the campaign. An address that wrote to the campaign first is not a new contact, so replying to it is not initial outreach |
 | `follow_ups` | Messages in `P` classified `follow_up`: outbound, no new contact address, and no recipient has yet sent a human response |
 | `outbound_replies` | Messages in `P` classified `outbound_reply`: outbound to a contact who has already responded |
 | `contacts_reached` | Distinct contact addresses on outbound messages in `P` |

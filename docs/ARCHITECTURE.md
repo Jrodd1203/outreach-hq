@@ -305,6 +305,29 @@ Applied in order. The first match wins. The matching rule's name is stored in
 | 10 | `likely_unregistered_alias` | Sender is external and unmatched, and the message has external `To` recipients while a connected mailbox address is only in `Cc` | `unclassified`, review reason `unattributed_sender` |
 | 11 | `fallback` | Anything else | `unclassified`, review reason `unmatched_inbound` |
 
+Details the table leaves out:
+
+- **Who a message belongs to.** Mail sent by a member belongs to that member. An answer
+  belongs to the member who most recently wrote to the person answering, or in the thread
+  being answered, whichever is later. Automatic replies and bounces are attributed the
+  same way when they can be matched, so a lead sees a bounce of their own email.
+- **Someone who writes in is no longer a new contact.** If a colleague who was never
+  written to answers in a thread, replying to them is `outbound_reply`, not first contact.
+  It is a conversation, and it must not count toward a target.
+- **Only outreach reaches people.** Internal mail, and mail a chair has marked
+  `unrelated`, does not make its recipients "contacted".
+- **A chair's attribution** means "this message belongs to that member". On mail a member
+  sent, it says who sent it, overriding the alias table. On mail from an unregistered
+  address that answers nothing and is written to outside people, it makes the message that
+  member's outreach. On an answer, it overrides whom the answer is credited to.
+- **History survives alias removal.** A message an earlier run attributed to a member as
+  its sender stays that member's after the alias is gone. New mail from the address gets
+  no such treatment.
+- **Ties.** Messages sent at the same instant are ordered by ID, so exactly one of two
+  simultaneous emails to a new contact is first contact, and always the same one.
+- **Subject prefixes** each end in a colon or a second word, so an ordinary subject such
+  as "Out of office hours: an evening hackathon" is not mistaken for an automatic reply.
+
 Rule 10 catches the common onboarding mistake: a lead sending from an address nobody
 registered. The chair resolves it by adding the alias, and the next recompute reclassifies
 every message from that address.
