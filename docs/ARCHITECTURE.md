@@ -242,13 +242,20 @@ For each message, inside the page transaction:
 3. **Record the sighting.** Upsert a `message_sources` row keyed on
    `(sync_source_id, provider_message_id)`. This is how one email seen in two mailboxes
    becomes one message with two sources.
-4. **Thread.** Pick `thread_id` in this order:
-   an existing message in the campaign whose `Message-ID` appears in this message's
-   `References` or `In-Reply-To`; else an existing message seen through the same mailbox
-   connection with the same provider thread ID; else a new thread. If the header match
-   and the provider match disagree, merge the two threads into the older one.
-   No subject-line matching.
-5. **Store recipients.** One row per address; if an address is in both `To` and `Cc`, keep `To`.
+4. **Thread.** Look for existing messages related to this one in three ways: messages it
+   answers, whose `Message-ID` appears in its `References` or `In-Reply-To`; messages that
+   answer it, which name its `Message-ID`; and messages the provider groups it with, seen
+   through the same mailbox connection. No match starts a new thread. One thread found is
+   joined. Several threads found were one conversation all along, so they are merged into
+   the one holding the earliest message. The second lookup is what keeps a conversation
+   together when a reply is imported before its original; a conversation stored in any
+   order ends up as one thread. No subject-line matching.
+5. **Store recipients.** One row per address; if an address is in both `To` and `Cc`, keep
+   `To`. Something that is not an address is dropped. A sender that is not an address is
+   kept, lowercased, because the message still happened.
+
+A message with no provider ID or no usable time is skipped and counted, never fatal to
+the page. An existing message is left as stored: an email does not change after it is sent.
 
 Classification does not happen here. New messages are inserted as `unclassified` and the
 recompute in §6 runs after the round.
@@ -426,7 +433,7 @@ a route is therefore decided by two edits that must agree.
 | --- | --- | --- |
 | Go | Keep | Single static binary, strong typing, small memory footprint on a cheap host |
 | chi | Keep (P-10) | The standard library router now handles methods and path parameters, but chi's route groups with per-group middleware map directly onto the authorization design and it has no dependencies |
-| PostgreSQL | Keep | Version 15 or newer is required (`UNIQUE NULLS NOT DISTINCT`). Local development uses PostgreSQL 17 (`docker-compose.yml`); use the same major version in CI and production |
+| PostgreSQL | Keep | Version 15 or newer is required (`UNIQUE NULLS NOT DISTINCT`). Local development and CI use PostgreSQL 17; the Railway deployment runs 18. Aligning them on 18 is an open task (see DEPLOYMENT.md) |
 | pgx + sqlc | Keep | Type-safe queries without an ORM. Optional filters use `sqlc.narg`. sqlc is pinned in the Makefile and run with `go run`, so it is not a module dependency and nobody installs it. Generated types use `uuid.UUID`, `time.Time`, and pointers for nullable columns |
 | Goose | Keep | Plain SQL migrations, embedded in the binary |
 | `slog` | Keep | JSON output in production |

@@ -153,7 +153,8 @@ Still to be implemented during Phase 1 and Phase 2:
   adds a fixture case that fails without the fix.
 - Every metric in `docs/PROJECT_SPEC.md` §7 has a test with a hand-computed expected value.
 - Every new API operation appears in the authorization matrix test.
-- Ingestion must stay idempotent: syncing the same data twice changes nothing.
+- Ingestion must stay idempotent: syncing the same data twice changes nothing. Threading
+  must not depend on the order messages arrive in.
 - Tests never need network access or real credentials.
 
 ## Documentation duties

@@ -36,7 +36,7 @@ still useful for the final weeks and for the post-event handoff.
 | --- | --- | --- | --- |
 | 0 | Graph feasibility and blocking decisions | Not started | |
 | 1 | Foundation: scaffold, identity, access | In progress | Done: Go module, config, HTTP server with `/healthz` and `/readyz`, Makefile, Compose PostgreSQL, `.env.example`, database pool, Goose migrations with the `migrate` command, migrations 00001 (identity and tenancy) and 00002 (campaigns, members, invitations, aliases, audit log), sqlc with user and session queries, OpenAPI contract with generated server code and RFC 9457 error responses, `internal/auth` (sessions, dev login, profile), session cookie with cross-origin request protection, `GET /api/v1/me`, logout, development-only dev login, route-walk test that every route needs a session unless listed, audit writer, invitation lookup and acceptance (logic and endpoints), `bootstrap` command, route policy table with fail-closed authorization and the route-by-role matrix test, campaign create, list and get, campaign invitations (create, list, revoke), campaign members (list, change role, deactivate, reactivate), sender aliases (add, remove), organization member management (admin flag, deactivation that ends sessions, last-admin rule), admin invitations (create, list, revoke), organization settings, campaign settings update, audit log endpoints with cursor pagination, sign-in through an OpenID Connect provider (`/auth/login`, `/auth/callback`, verified-address check on invitation acceptance), tested against a fake provider, with a Google setup guide (SIGN_IN_SETUP.md). container image (Dockerfile, `start` command), CI workflow (lint, tests against PostgreSQL, stale-generated-code check, secret scan, image build) and Dependabot. Remaining: LICENSE, first deployment with one sign-in by hand against Google (with the verified-email check on acceptance), authorization, bootstrap, invitations, CI, Dockerfile |
-| 2 | Ingestion pipeline on the fake provider | In progress | Done: provider interface and message types (`internal/mail`), fake provider that replays a scripted mailbox (`internal/mail/fake`), migration 00004 (mailbox connections, sync sources, messages, recipients, sources). Remaining: ingest; classify; sync loop; token encryption; endpoints; synthetic dataset and seed |
+| 2 | Ingestion pipeline on the fake provider | In progress | Done: provider interface and message types (`internal/mail`), fake provider that replays a scripted mailbox (`internal/mail/fake`), migration 00004 (mailbox connections, sync sources, messages, recipients, sources), ingest (`internal/ingest`: normalize, deduplicate, record sources, thread, all per page in one transaction). Remaining: classify; sync loop; token encryption; endpoints; synthetic dataset and seed |
 | 3 | Microsoft Graph provider | Blocked on Phase 0 | |
 | 4 | Targets, analytics, corrections | Not started | |
 | 5 | Frontend | Blocked on design input (A-17) | |
@@ -185,14 +185,14 @@ Scope:
 Acceptance criteria:
 
 - [ ] `make demo` produces a populated campaign from fixtures with no network access.
-- [ ] Syncing the same fixture pages twice yields identical row counts.
-- [ ] One message delivered through two sync sources is one `email_messages` row with two `message_sources` rows.
-- [ ] A message with no `Message-ID` is deduplicated by content hash.
+- [x] Syncing the same fixture pages twice yields identical row counts.
+- [x] One message delivered through two sync sources is one `email_messages` row with two `message_sources` rows.
+- [x] A message with no `Message-ID` is deduplicated by content hash.
 - [ ] Importing fixtures in reverse chronological order yields the same classifications as chronological order.
 - [ ] Each rule in the classification table has at least one passing table test, including rule 10 (unregistered alias) and rule 11 (unmatched inbound).
 - [ ] Adding an alias reclassifies earlier unattributed messages from that address; removing it leaves their attribution intact.
 - [ ] A manual classification or attribution survives a recompute.
-- [ ] A removed message keeps its row and gets `removed_at` on its source.
+- [x] A removed message keeps its row and gets `removed_at` on its source.
 - [ ] Killing the process mid-round and restarting loses and duplicates nothing.
 - [ ] Two worker instances against one database never process the same source concurrently.
 - [ ] A lead's message list contains only messages attributed to them; a chair sees all.
