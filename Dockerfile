@@ -5,15 +5,16 @@
 FROM golang:1.27 AS build
 WORKDIR /src
 
-# Dependencies first, so editing source does not re-download modules.
+# Dependencies first, in their own layer, so editing source does not
+# re-download modules.
+#
+# No BuildKit cache mounts here on purpose: Railway's builder rejects a cache
+# mount without a service-specific id, and plain layers build everywhere.
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+RUN go mod download
 
 COPY . .
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/outreach-hq ./cmd/outreach-hq
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/outreach-hq ./cmd/outreach-hq
 
 # A minimal base: no shell, no package manager, and a non-root user.
 FROM gcr.io/distroless/static-debian12:nonroot
