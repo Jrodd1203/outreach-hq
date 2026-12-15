@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -114,7 +115,10 @@ func TestInvitationCreatedInThePastIsExpired(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 
-	longAgo := e.serviceAt(-(campaign.InvitationLifetime + 1))
+	// A minute past the lifetime, not a nanosecond: the invitation is stamped
+	// by this process's clock and checked against the database's, and the two
+	// can disagree by a few milliseconds.
+	longAgo := e.serviceAt(-(campaign.InvitationLifetime + time.Minute))
 	result, err := longAgo.Bootstrap(ctx, "Example Org", "admin@example.org")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
