@@ -11,7 +11,8 @@ worker), PostgreSQL, and a React SPA embedded in the binary.
 
 ## Current state
 
-Phase 1 (foundation) is in progress. Check the status table in
+Phase 1 (foundation) is done and deployed. Phase 2 (ingestion on the fake provider) is in
+progress. Check the status table in
 `docs/IMPLEMENTATION_PLAN.md` §2 to see which phase is active and what is already done,
 and work only within it.
 

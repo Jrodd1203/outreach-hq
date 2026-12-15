@@ -1,6 +1,6 @@
 # Deployment
 
-Last updated: 2026-12-14 · Status: first deployment in progress
+Last updated: 2026-12-14 · Status: first deployment live
 
 How the application is deployed on Railway, and how to reproduce it. Nothing in the code
 is Railway-specific: any host that runs a container next to a PostgreSQL database works,
@@ -33,8 +33,31 @@ The application and the database should be in the same region.
    `/auth/callback`.
 7. **Deploy.** The application refuses to start until every required variable is set,
    and its log names each one that is missing.
-8. **Create the first admin** *(pending: the exact procedure on Railway is written down
-   once it has been done for the first time)*.
+8. **Create the first admin.** See the next section.
+
+## Creating the first admin
+
+The image has no shell, so `bootstrap` is run as a one-off pre-deploy command, which
+executes the binary directly with the service's variables.
+
+1. On the application service, set the pre-deploy command to
+   `/outreach-hq bootstrap -admin-email ADDRESS -org "NAME"`, where `ADDRESS` is the
+   address the first admin signs in with.
+2. Redeploy. The deploy log shows the one-time link. It expires after seven days and only
+   works for someone who signs in with that address.
+3. **Remove the pre-deploy command straight away.** Left in place it runs on every deploy,
+   and it fails the deploy once an admin exists.
+4. Open the link, sign in, and accept.
+
+The link appears in the deploy log, which everyone with access to the Railway project can
+read. Running `bootstrap` again while no admin has accepted cancels earlier links and
+issues a new one.
+
+Until the frontend exists (Phase 5) the link's page is not there. Accept by hand instead:
+open `/auth/login` in Chrome or Safari and sign in, go to `/healthz`, then from the browser
+console on that page send `POST /api/v1/invitations/accept` with the body
+`{"token": "..."}`, using the part of the link after `#token=`. Firefox does not work for
+this: its built-in JSON viewer blocks requests made from the console.
 
 ## Variables
 
@@ -64,6 +87,10 @@ client settings) are added to this table when they exist.
   here and in the Google OAuth client.
 - **Production needs HTTPS.** The application refuses to start in production with an
   `APP_BASE_URL` that is not `https`.
+- **A Google OAuth app in "Testing" only admits listed test users.** Everyone else is
+  refused by Google before reaching the application. Publish the app (Google Auth
+  Platform, Audience) before inviting anyone. Publishing is unavailable until the Branding
+  page is saved; see [SIGN_IN_SETUP.md](SIGN_IN_SETUP.md) for what it needs.
 - **Do not point local development at the production database.** Tests create and drop
   databases on whatever server they are given.
 
@@ -83,6 +110,7 @@ database as having no backup.
 
 ## Ownership
 
-The first deployment lives in a personal Railway account (Q-12). Moving the project to an
-account the organization owns, and rotating every secret when that happens, is part of
+The first deployment lives in a personal Railway account (Q-12), and its Google OAuth
+client lives in a Google Cloud project owned by a personal Google account. Moving both to
+accounts the organization owns, and rotating every secret when that happens, is part of
 the leadership handoff.

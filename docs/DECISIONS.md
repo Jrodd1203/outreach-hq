@@ -227,7 +227,7 @@ Ordered by urgency.
 | Q-04 | Which addresses do leads send outreach from: university accounts, personal Gmail, a shared GDG address? | Each must be registered as an alias or its mail is unattributed | Phase 2 testing, launch |
 | Q-03 | ~~Which identity provider for sign-in: Google (suggested) or Microsoft with university accounts?~~ | **Resolved 2026-12-12: Google.** See P-05 | — |
 | Q-02 | Only if P-01 is rejected: does university IT policy allow a third-party app to read a student's university mailbox, and will IT grant admin consent? | Likely a hard stop for the chair-mailbox approach | Phase 3 |
-| Q-08 | Is storing subject lines acceptable? Have leads been told that CC'd emails are processed by a tool that reports on their activity? | Privacy expectations of volunteers and sponsors | Launch |
+| Q-08 | Is storing subject lines acceptable? Have leads been told that CC'd emails are processed by a tool that reports on their activity? Google's sign-in screen for the first deployment links to a privacy policy and terms of service that do not exist yet; a real notice is needed before leads are invited | Privacy expectations of volunteers and sponsors | Launch |
 | Q-05 | May leads see team totals? A leaderboard? Who contacted a given address? | Drives lead-facing API scoping | Phase 4 |
 | Q-06 | Should targets count messages or new contacts? Do chairs still want a follow-up target? | Changes one definition and possibly one column | Phase 4 |
 | Q-07 | Do chairs do outreach themselves and carry targets? | Whether the default target applies to chairs | Phase 4 |
@@ -248,3 +248,4 @@ Ordered by urgency.
 | 2026-12-12 | Initial log created during architecture planning. Approved entries taken from the project brief; proposed entries and open questions from the requirements analysis |
 | 2026-12-12 | Q-03 resolved: sign-in uses Google with each person's own Google account. P-05 approved |
 | 2026-12-12 | Q-10: MIT copyright holder is "GDG on Campus USF contributors". Q-12: first deployment in the maintainer's personal Railway Hobby account; organization ownership deferred to handoff |
+| 2026-12-14 | First deployment is live on Railway and Phase 1 is done: the first admin was created with `bootstrap` and signed in through Google. The Google OAuth client lives in a personal Google Cloud project, which joins the Railway project on the Q-12 handoff list. Q-08 now also covers the missing privacy notice that Google's sign-in screen links to |

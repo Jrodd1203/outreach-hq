@@ -41,6 +41,9 @@ the deployment, then open **Google Auth Platform** (formerly "OAuth consent scre
 | User support email | An address the organization monitors |
 | Audience / user type | **External** (people sign in with any Google account) |
 | Scopes | Only the basic identity ones: `openid`, `email`, `profile`. Add nothing else |
+| Developer contact email | An address the organization monitors. Required |
+| Home page, privacy policy, and terms of service links | `https` addresses on the deployment's domain. The console refused to save the Branding page without them when the first deployment was set up, and the app cannot be published until that page is saved. Google shows these links on its sign-in screen, so the privacy link should lead to a real notice before anyone is invited (Q-08) |
+| Logo | Leave empty. A logo brings Google's brand verification into play; without one, the first deployment was published with no review |
 
 **Publishing status.** A new app starts in **Testing**, which is limited to at most 100
 listed test users. Publish the app so it is **In production**, which makes it available
